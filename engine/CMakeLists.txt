@@ -264,6 +264,8 @@ include(cmake/Port151.cmake) # PORT-151: the enter-state unit voices of the AI o
 include(cmake/Port4.cmake) # OPENBFME_PORT4_TESTS
 include(cmake/Port109.cmake) # OPENBFME_PORT109_TESTS
 include(cmake/Port47.cmake) # OPENBFME_PORT47_TESTS
+include(cmake/Port317.cmake)
+include(cmake/Port266.cmake) # OPENBFME_PORT266_TESTS
 include(cmake/Play2.cmake) # OPENBFME_PLAY2_TESTS (lane PLAY-2)
 include(cmake/Port161.cmake) # PORT-161: BurningCell producer into the shared audio runtime
 include(cmake/Port327.cmake) # OPENBFME_PORT327_TESTS
@@ -285,6 +287,7 @@ include(cmake/Port210.cmake) # OPENBFME_PORT210_TESTS
 include(cmake/Port427.cmake) # PORT-427: the porcupine formation's members face outward, each its radial bearing (issue #427; OPENBFME_PORT427_TESTS)
 include(cmake/Port437.cmake) # PORT-437: the generic attack machine's object conditions (issue #437; OPENBFME_PORT437_TESTS)
 include(cmake/Port436.cmake) # PORT-436: the weapon aim at the victim's contact point (issue #436; OPENBFME_PORT436_TESTS)
+include(cmake/Port216.cmake) # PORT-216: stored contact points on compound/offset geometry (OPENBFME_PORT216_TESTS)
 include(cmake/Port133.cmake) # PORT-133: the charge attack machine of a CanFireWhileCharging weapon (issue #335; OPENBFME_PORT133_TESTS)
 include(cmake/Port166.cmake) # PORT-166: the FIRE_WEAPON charge end to end - reload at the strike, charge speed, speed restored (issue #395; OPENBFME_PORT166_TESTS)
 include(cmake/Port137.cmake) # PORT-137: auto-pickup button and selected group
@@ -609,14 +612,24 @@ include(cmake/Local172.cmake)   # LOCAL-172: binary map audit of 449 uncited Rot
 include(cmake/Local173.cmake)   # LOCAL-173: objects/modules part 3 of 4 (fork issue 954; OPENBFME_LOCAL173_TESTS)
 include(cmake/Local174.cmake)   # LOCAL-174: binary map audit of 447 uncited RotWK object-module functions (fork issue 955; OPENBFME_LOCAL174_TESTS)
 include(cmake/Local181.cmake)   # LOCAL-181: hordes, locomotion and map / terrain logic binary-map audit (fork issue 962; OPENBFME_LOCAL181_TESTS)
+include(cmake/Local192.cmake)   # LOCAL-192: SoundStealthOff/On and SoundExit/Enter object audio (fork issue 985; OPENBFME_LOCAL192_TESTS)
 include(cmake/Local178.cmake)   # LOCAL-178: AI and pathfinding binary-map audit part 2 (fork issue 959; OPENBFME_LOCAL178_TESTS)
 include(cmake/Local177.cmake)   # LOCAL-177: AI and pathfinding binary map audit + handleEngagedFlag / getTurretRotAndPitch (fork issue 958; OPENBFME_LOCAL177_TESTS)
+include(cmake/Local187.cmake)   # LOCAL-187: AI and pathfinding part 2 + handleEngagedFlag (fork issue 980; OPENBFME_LOCAL187_TESTS)
 include(cmake/Local165.cmake)   # LOCAL-165: AITactic::NotifyTeamCancelled (RW 0x8F2727) & SkirmishAI::UnRegister(Team*) (RW 0x6C77B2) (fork issue 932; OPENBFME_LOCAL165_TESTS)
 include(cmake/Local167.cmake)   # LOCAL-167: War of the Ring strategic UI — build plot help and radial right-click (fork issue 934; OPENBFME_LOCAL167_TESTS)
 include(cmake/Local179.cmake)   # LOCAL-179: script engine part 1 binary-map audit and LivingWorldTurnPhase mask (fork issue 960; OPENBFME_LOCAL179_TESTS)
 include(cmake/Local168.cmake)   # LOCAL-168: hordes and formations (fork issue 935; OPENBFME_LOCAL168_TESTS)
 include(cmake/Local152.cmake)
-include(cmake/Local182.cmake)   # LOCAL-182: combat/weapons/castles/structures binary-map defaults (fork issue 963; OPENBFME_LOCAL182_TESTS)
+include(cmake/Local182.cmake)
+include(cmake/Local185.cmake)   # LOCAL-185: matrix red buttons (fork issue 978; OPENBFME_LOCAL185_TESTS)   # LOCAL-182: combat/weapons/castles/structures binary-map defaults (fork issue 963; OPENBFME_LOCAL182_TESTS)
+include(cmake/Local183.cmake)   # LOCAL-183: HordeAttackNugget range-finder abilities and SweepEffectProbe (fork issue 976; OPENBFME_LOCAL183_TESTS)
+include(cmake/Local186.cmake)   # LOCAL-186: matrix red buttons — DevastateSpecialPower probe & fixtures (fork issue 979; OPENBFME_LOCAL186_TESTS)
+include(cmake/Local184.cmake)   # LOCAL-184: matrix buff/screech/hero-mode probe and RW 0x00852CA2 verdict (fork issue 977; OPENBFME_LOCAL184_TESTS)
+include(cmake/Local188.cmake)   # LOCAL-188: AI and pathfinding binary-map audit + AIEconomyBuilder::onUnRegister (fork issue 981; OPENBFME_LOCAL188_TESTS)
+include(cmake/Local189.cmake)   # LOCAL-189: script engine and map / terrain logic binary-map audit (fork issue 982; OPENBFME_LOCAL189_TESTS)
+include(cmake/Local191.cmake)   # LOCAL-191: objects/modules/hordes/locomotion binary-map defaults (fork issue 984; OPENBFME_LOCAL191_TESTS)
+include(cmake/Local190.cmake)   # LOCAL-190: combat/weapons/castles/structures binary-map audit & FireLogicSystem span rules (fork issue 983; OPENBFME_LOCAL190_TESTS)   # LOCAL-182: combat/weapons/castles/structures binary-map defaults (fork issue 963; OPENBFME_LOCAL182_TESTS)
 include(cmake/Local169.cmake)   # LOCAL-169: object and combat core (fork issue 936; OPENBFME_LOCAL169_TESTS)   # LOCAL-152: Ennorath 1.9.8.4 War of the Ring online — >2 players, host-free land transfer, observer seat (fork issue 885; OPENBFME_LOCAL152_TESTS)
 include(cmake/Local130.cmake)   # LOCAL-130: 50 most shared helpers + RW 0x6760CA / 0x677898 construction ambient (fork issue 829; OPENBFME_LOCAL130_TESTS)
 include(cmake/Local133.cmake)   # LOCAL-133: W3DLaserDraw width/fanWidth and tile factor clamps (fork issue 849; OPENBFME_LOCAL133_TESTS)
@@ -672,6 +685,7 @@ include(cmake/Port274.cmake)    # PORT-274: FIRE_WEAPON buttons with an object t
 include(cmake/Port331.cmake)    # PORT-331: Shell, online and Living World stop fixes (issue #848; OPENBFME_PORT331_TESTS)
 include(cmake/Port313.cmake)    # PORT-313: the hold-fire / auto-acquire button image toggle and the related object's flag (issue #749, S-1983 / S-1992; OPENBFME_PORT313_TESTS)
 include(cmake/Port335.cmake)    # PORT-335: the legend loader's exclusion vector and return byte, the bloodthirsty interface scan, the pool and upgrade xfer citations (fork issue 890; OPENBFME_PORT335_TESTS)
+include(cmake/Port308.cmake)  # PORT-308: candidate readers AlliesOnly / Radius / CreateFakeRadarEvent and uncited class functions (issue #700; OPENBFME_PORT308_TESTS)
 add_library(openbfme_core STATIC
     ${OPENBFME_PLAY2_SOURCES}
     ${OPENBFME_APT_SOURCES}
@@ -1108,6 +1122,7 @@ add_executable(openbfme_tests
     ${OPENBFME_PORT109_TESTS}
     ${OPENBFME_PORT47_TESTS}
     ${OPENBFME_PORT439_TESTS}
+    ${OPENBFME_PORT317_TESTS}
     ${OPENBFME_PLAY2_TESTS}
     ${OPENBFME_PORT161_TESTS}
     ${OPENBFME_PORT327_TESTS}
@@ -1126,6 +1141,7 @@ add_executable(openbfme_tests
     ${OPENBFME_PORT427_TESTS}
     ${OPENBFME_PORT437_TESTS}
     ${OPENBFME_PORT436_TESTS}
+    ${OPENBFME_PORT216_TESTS}
     ${OPENBFME_PORT194_TESTS}
     ${OPENBFME_PORT209_TESTS}
     ${OPENBFME_PORT462_TESTS}
@@ -1163,6 +1179,7 @@ add_executable(openbfme_tests
     ${OPENBFME_PORT214_TESTS}
     ${OPENBFME_PORT229_TESTS}
     ${OPENBFME_PORT247_TESTS}
+    ${OPENBFME_PORT308_TESTS}
     ${OPENBFME_PORT530_TESTS}
     ${OPENBFME_PORT75_TESTS}
     ${OPENBFME_PORT79_TESTS}
@@ -1473,6 +1490,7 @@ add_executable(openbfme_tests
     ${OPENBFME_PORT237_TESTS}
     ${OPENBFME_PORT284_TESTS}
     ${OPENBFME_PORT220_TESTS}
+    ${OPENBFME_PORT266_TESTS}
     ${OPENBFME_PORT257_TESTS}
     ${OPENBFME_PORT251_TESTS}
     ${OPENBFME_PORT261_TESTS}
@@ -1514,14 +1532,24 @@ add_executable(openbfme_tests
     ${OPENBFME_LOCAL173_TESTS}
     ${OPENBFME_LOCAL174_TESTS}
     ${OPENBFME_LOCAL181_TESTS}
+    ${OPENBFME_LOCAL192_TESTS}
     ${OPENBFME_LOCAL178_TESTS}
     ${OPENBFME_LOCAL177_TESTS}
+    ${OPENBFME_LOCAL187_TESTS}
     ${OPENBFME_LOCAL165_TESTS}
     ${OPENBFME_LOCAL167_TESTS}
     ${OPENBFME_LOCAL179_TESTS}
     ${OPENBFME_LOCAL168_TESTS}
     ${OPENBFME_LOCAL169_TESTS}
     ${OPENBFME_LOCAL182_TESTS}
+        ${OPENBFME_LOCAL185_TESTS}
+    ${OPENBFME_LOCAL183_TESTS}
+    ${OPENBFME_LOCAL186_TESTS}
+    ${OPENBFME_LOCAL184_TESTS}
+    ${OPENBFME_LOCAL188_TESTS}
+    ${OPENBFME_LOCAL189_TESTS}
+    ${OPENBFME_LOCAL191_TESTS}
+    ${OPENBFME_LOCAL190_TESTS}
         ${OPENBFME_LOCAL130_TESTS}
         ${OPENBFME_LOCAL133_TESTS}
         ${OPENBFME_LOCAL136_TESTS}

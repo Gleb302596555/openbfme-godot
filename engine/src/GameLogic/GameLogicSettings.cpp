@@ -329,6 +329,9 @@ void parseSideInfoBlock(INI *ini, void *instance, void *, const void *)
 }
 
 const FieldParse kGameDataFields[] = {
+	// PORT-266: RW 0x644148 GameData parser (call 0x6441A5), table 0xBFF690 / 0xC00C20, GlobalData +0x40 / +0xEB0; reader RW 0x4ED508.
+	{ "AllowTreeFading", INI::parseBool, nullptr, (int)offsetof(BlockState, values.allowTreeFading) },
+	{ "TreeFadeObjectFilter", parseFilterPtr, nullptr, (int)offsetof(BlockState, values.treeFadeObjectFilter) },
 	{ "TimeAfterDamageUntilRepairAllowed", parseNoting<INI::parseUnsignedInt>, SEEN_DATA(SEEN_REPAIR_DELAY), (int)offsetof(BlockState, values.timeAfterDamageUntilRepairAllowed) },
 	{ "ForceModelsToFollowTimeOfDay", parseNoting<INI::parseBool>, SEEN_DATA(SEEN_TOD), (int)offsetof(BlockState, values.forceModelsToFollowTimeOfDay) },
 	{ "ForceModelsToFollowWeather", parseNoting<INI::parseBool>, SEEN_DATA(SEEN_WEATHER), (int)offsetof(BlockState, values.forceModelsToFollowWeather) },
@@ -361,6 +364,9 @@ const FieldParse kGameDataFields[] = {
 	// row RW 0xC004E0, parseReal): the structure collapse (StructureCollapseUpdate) and the rubble state of a structure body read them
 	{ "Gravity", parseNoting<INI::parseAccelerationReal>, SEEN_DATA(SEEN_GRAVITY), (int)offsetof(BlockState, values.gravity) },
 	{ "DefaultStructureRubbleHeight", parseNoting<INI::parseReal>, SEEN_DATA(SEEN_RUBBLE), (int)offsetof(BlockState, values.defaultStructureRubbleHeight) },
+	// Local 187 (both editions): DefaultMaxDistanceForEngaged (row RW 0xC00890, +0xC38, parseReal RW 0x42ED00) and DefaultEngagedStateTimeout (row RW 0xC008A0, +0xC3C, parseDurationUnsignedInt RW 0x73A429)
+	{ "DefaultMaxDistanceForEngaged", parseNoting<INI::parseReal>, 0, (int)offsetof(BlockState, values.defaultMaxDistanceForEngaged) },
+	{ "DefaultEngagedStateTimeout", parseNoting<INI::parseDurationUnsignedInt>, 0, (int)offsetof(BlockState, values.defaultEngagedStateTimeout) },
 	// lane COMBAT-2: the victory rules' filters (RW rows 0xC00C50 / 0xC00C60, offsets 0xEBC / 0xEC0, parser RW 0x76392F) and the seconds before the base check starts (row 0xC00EF0, + 0x110C)
 	{ "VictoryConditionStructureObjectFilter", parseNoting<parseFilterPtr>, SEEN_DATA(SEEN_VSTRUCT), (int)offsetof(BlockState, values.victoryStructureFilter) },
 	{ "VictoryConditionUnitObjectFilter", parseNoting<parseFilterPtr>, SEEN_DATA(SEEN_VUNIT), (int)offsetof(BlockState, values.victoryUnitFilter) },
@@ -999,6 +1005,15 @@ void GameLogicSettings::crc(StateHasher &h) const
 	if (clampedLOSHeightForCastleStructures != 40.0f)
 	{
 		h.addFloat(clampedLOSHeightForCastleStructures); // lane LOS-1: only data that sets another value (the hash of every retail game is unchanged)
+	}
+	// Local 187: RW 0x6FF49C (TAiData::xfer; AIData settings live in GameLogicSettings and are hashed here)
+	if (defaultMaxDistanceForEngaged != 30.0f)
+	{
+		h.addFloat(defaultMaxDistanceForEngaged); // Local 187: RW GlobalData + 0xC38
+	}
+	if (defaultEngagedStateTimeout != 10u)
+	{
+		h.addU32(defaultEngagedStateTimeout); // Local 187: RW GlobalData + 0xC3C
 	}
 	h.addFloat(garrisonedRangeMultiplier); // lane GARRISON-1
 	h.addU32(maxNumMembersToForceToImmediatelyEnter);

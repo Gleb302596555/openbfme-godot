@@ -99,6 +99,7 @@ class Economy;
 class CombatState;
 class ExperienceWorld;
 class CreateAHeroGame;
+// Local 190: RW 0x441B60 (GameLogic mode gate: game mode != 9, 4, 7)
 class FireLogicSystem;
 class GlobalWeatherSystem;
 class VictoryConditions;
@@ -348,6 +349,9 @@ struct GameLogicSettings
 		int resourceGatherers[3] = { 0, 1, 2 }; ///< + 0x8 Easy, + 0xC Normal, + 0x10 Hard (RW 0x6FFFB2 .. 0x6FFFBC: 0, 1, 2)
 	};
 	std::vector<AISideInfo> sideInfos; ///< the AIData list, the newest block first (each new SideInfo is pushed at the head, RW 0x70011F)
+	// PORT-266: client tree-buffer settings, GlobalData +0x40 / +0xEB0; RW 0x6429AD initializes the switch to false.
+	bool allowTreeFading = false;
+	std::shared_ptr<const ObjectFilter> treeFadeObjectFilter; // null means the INI row was not supplied
 	bool forceModelsToFollowTimeOfDay = false;       ///< GameData ForceModelsToFollowTimeOfDay (a new drawable gets NIGHT)
 	bool forceModelsToFollowWeather = false;         ///< GameData ForceModelsToFollowWeather (SNOW)
 	// GameData EnableHouseColor (+ 0xDDC, row RW 0xC00A30; copied to TheGameLogic + 0x11C at a new game, RW 0x62A13A): off, a drawable shows its
@@ -393,6 +397,10 @@ struct GameLogicSettings
 	bool structureRulesLoaded = false;
 	float gravity = 0.0f;
 	float defaultStructureRubbleHeight = 0.0f;
+	// Local 187 (RW GlobalData + 0xC38 / + 0xC3C, rows RW 0xC00890 / RW 0xC008A0, ctor RW 0x64331D + RW 0x643379 = 30.0f, RW 0x643381..0x643390 = 2 * LOGICFRAMES_PER_SECOND = 10):
+	// ThingTemplate::ThingTemplate copies these into +0x518 / +0x56C (RW 0x740246 / RW 0x740257) for AIUpdateInterface::handleEngagedFlag (RW 0x665921)
+	float defaultMaxDistanceForEngaged = 30.0f;
+	unsigned defaultEngagedStateTimeout = 10u;
 	// lane COMBAT-2 (GameData, RW GlobalData + 0xEBC / + 0xEC0 / + 0x110C): the object filters that decide whether a player still has a base (VictoryConditionStructureObjectFilter) or an
 	// army (VictoryConditionUnitObjectFilter) and SecondsBeforeBaseCheckActive (a RotWK game.dat default 5.0, RW 0x6438FD; gamedata.ini sets none) in seconds; victoryRulesLoaded is true
 	// when the loader read both filters

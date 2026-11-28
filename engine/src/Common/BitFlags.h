@@ -13,6 +13,7 @@
 #pragma once
 
 // Local 174: RW 0x9DB06D (BitFlags<11> ctor)
+// Local 190: RW 0x860887 (BitFlags<608> bitwise complement), RW 0x8C2291 (BitFlags<191>::setBitByName), RW 0x8C2921 (BitFlags<191>::xfer)
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
@@ -48,7 +49,7 @@ public:
 			set(bit, true);
 		}
 	}
-	// Both editions: RW 0x00851770 (DONOR BFME2 0x0044DEC9) multi-bit constructor (-1 entries are ignored).
+	// Both editions: RW 0x00851770 (DONOR BFME2 0x0044DEC9), RW 0x006650CC (9-bit ModelConditionFlags ctor) multi-bit constructor (-1 entries are ignored).
 	BitFlags(std::initializer_list<int> bits)
 	{
 		std::memset(m_words, 0, sizeof(m_words));

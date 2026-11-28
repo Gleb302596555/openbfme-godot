@@ -888,9 +888,20 @@ struct EffectProbe
 			}
 			else if (const HeroModeSpecialAbilityUpdateModuleData *hd = dynamic_cast<const HeroModeSpecialAbilityUpdateModuleData *>(d))
 			{
-				if (!hd->m_heroAttributeModifier.empty())
+				if (!hd->m_heroAttributeModifier.empty() && (!TheAttributeModifierStore || TheAttributeModifierStore->find(hd->m_heroAttributeModifier)))
 				{
 					p.expects.push_back(modifierOf(cls + " HeroAttributeModifier " + hd->m_heroAttributeModifier, hd->m_heroAttributeModifier));
+				}
+				else
+				{
+					// LOCAL-184 (RW 0x008959B5 -> RW 0x0068F1A8 / RW 0x0068B581): when HeroAttributeModifier is omitted or absent
+					// from TheAttributeModifierStore (e.g. GondorBoromir_mod_ElrondsRat's BoromirSchild), retail adds nothing and
+					// still sets the HERO / USER_3 model condition.
+					const char *mcName = hd->m_useUserModelCondition ? "USER_3" : "HERO";
+					Expect ex{ MODEL_CONDITION, cls + " (" + mcName + ")" };
+					ex.modelConditions = { CombatNames::modelCondition(mcName) };
+					ex.scope = Expect::SCOPE_HOLDERS;
+					p.expects.push_back(std::move(ex));
 				}
 			}
 			else if (dynamic_cast<const ToggleHiddenSpecialAbilityUpdate *>(m))
@@ -1013,8 +1024,10 @@ struct EffectProbe
 					p.expects.push_back({ OWNER, cls + " (a capture)" });
 					asserted = true;
 				}
-				if (type == 0x89)
+				if (type == 0x89 && d->m_effectRange > 0.0f)
 				{
+					// LOCAL-184 (RW 0x0085491F..0x00854977): SPECIAL_SCREECH dispatches BeScary(self, EffectRange);
+					// when EffectRange is omitted (0.0f, e.g. DorwinionNaturmagier), RadiateTerrorEx reaches 0 enemies.
 					p.expects.push_back({ TERROR, cls + " (SPECIAL_SCREECH: BeScary -> RadiateTerrorEx -> BeTerrified)" });
 					asserted = true;
 				}
@@ -1131,6 +1144,18 @@ struct EffectProbe
 		{
 			p.expects.push_back({ TIMER_REFRESH, cls });
 		}
+		else if (const DevastateSpecialPower *dsp = dynamic_cast<const DevastateSpecialPower *>(m))
+		{
+			// LOCAL-186 (fork issue 979): RW 0x8CC73E..0x8CC8E2 — DevastateSpecialPower topples/harvests trees within Radius and fires FireWeapon
+			const auto *dd = dynamic_cast<const DevastateSpecialPowerModuleData *>(dsp->getModuleData());
+			if (dd && !dd->m_fireWeapon.empty() && TheWeaponStore)
+			{
+				if (const WeaponTemplate *wt = TheWeaponStore->findWeaponTemplate(dd->m_fireWeapon))
+				{
+					inspectWeaponSpecial(cls, dd->m_fireWeapon, wt, holder, p, target);
+				}
+			}
+		}
 		else if (dynamic_cast<const HordeDispatchSpecialPower *>(m))
 		{
 			// lane FACT-C: the horde passes the power on to its members (S-2001): their modules carry the results
@@ -1150,7 +1175,14 @@ struct EffectProbe
 		}
 		if (spm && !spm->spData()->m_attributeModifier.empty())
 		{
-			p.expects.push_back(modifierOf(cls + " AttributeModifier " + spm->spData()->m_attributeModifier, spm->spData()->m_attributeModifier));
+			const auto *sd = spm->spData();
+			// LOCAL-184 (RW 0x0089693A -> RW 0x00763D11, RW 0x00897BAB..0x00897C47): an omitted AttributeModifierAffects
+			// creates an empty NONE filter matching 0 objects; without AttributeModifierAffectsSelf or weather mode,
+			// SpecialPowerModule applies nothing (e.g. BoromirGondorHornAntiCategory / AragornElendilAntiCategory).
+			if (sd->m_attributeModifierAffects || sd->m_attributeModifierAffectsSelf || sd->m_attributeModifierWeatherBased)
+			{
+				p.expects.push_back(modifierOf(cls + " AttributeModifier " + sd->m_attributeModifier, sd->m_attributeModifier));
+			}
 		}
 	}
 
@@ -1279,10 +1311,42 @@ struct EffectProbe
 				p.casterDamageAdd = std::max(p.casterDamageAdd, dmgAdd);
 			}
 		}
+		// LOCAL-183 (RW 0x68E5A3 / 0x68E67A / 0x68E754, RW 0x8D0AA0): a horde only forwards a special power to its
+		// contained members when it has a HordeDispatchSpecialPower for that template. Otherwise the horde runs its own
+		// modules (e.g. WeaponFireSpecialAbilityUpdate with HordeAttackNugget) and any copy of the module on members is unused.
+		bool hordeDispatches = false;
+		bool hordeHasOwnPower = false;
+		if (u->getContain() && u->getContain()->getHordeContainInterface())
+		{
+			for (const std::unique_ptr<BehaviorModule> &m : u->modules())
+			{
+				const SpecialAbilityUpdate *a = dynamic_cast<const SpecialAbilityUpdate *>(m.get());
+				const WeaponModeSpecialPowerUpdate *wm = dynamic_cast<const WeaponModeSpecialPowerUpdate *>(m.get());
+				SpecialPowerModuleInterface *sp = m->getSpecialPower();
+				const bool mine = a ? a->abilityData()->m_specialPowerTemplateName == t->getName()
+									: wm ? wm->getSpecialPowerTemplate() == t : sp && sp->getSpecialPowerTemplate() == t;
+				if (!mine)
+				{
+					continue;
+				}
+				if (dynamic_cast<const HordeDispatchSpecialPower *>(m.get()))
+				{
+					hordeDispatches = true;
+				}
+				else
+				{
+					hordeHasOwnPower = true;
+				}
+			}
+		}
 		// the classes per holder: a horde's members carry the same modules, one expectation each class is enough
 		std::set<std::string> done;
 		for (Object *h : hs)
 		{
+			if (h != u && hordeHasOwnPower && !hordeDispatches)
+			{
+				break;
+			}
 			EffectProbe one;
 			for (const std::unique_ptr<BehaviorModule> &m : h->modules())
 			{
@@ -1295,6 +1359,20 @@ struct EffectProbe
 				{
 					expectFrom(m.get(), *h, t, one, 0, target);
 				}
+			}
+			// LOCAL-183 (RW 0x911A58 / 0x911AC9, RW 0x8C75D8): a weaponless HordeAttackNugget (dummy member weapon or
+			// single-unit no-op, e.g. MenLongShotWeapon alongside OCLSpecialPower) is only a NO-EFFECT placeholder when
+			// the power has no other real effect module; drop it when another concrete expectation is present.
+			const bool hasConcreteExpect = std::any_of(one.expects.begin(), one.expects.end(), [](const Expect &e) {
+				return !(e.kind == DAMAGE && !e.weapon && e.weapons.empty());
+			});
+			if (hasConcreteExpect)
+			{
+				one.expects.erase(
+					std::remove_if(one.expects.begin(), one.expects.end(), [](const Expect &e) {
+						return e.kind == DAMAGE && !e.weapon && e.weapons.empty();
+					}),
+					one.expects.end());
 			}
 			if (one.sawBaseSpecialAbilityUpdate && one.expects.empty() && one.unasserted.empty())
 			{
