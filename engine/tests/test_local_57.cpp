@@ -20,6 +20,7 @@
 #include "GameClient/MapCreationHooks.h"
 #include "GameClient/MapObjectDrawables.h"
 #include "GameLogic/AI/AIWaypointPath.h"
+#include "GameLogic/Module/DeployStyleAIUpdate.h"
 #include "GameLogic/Combat/CombatNames.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Map/TerrainLogic.h"

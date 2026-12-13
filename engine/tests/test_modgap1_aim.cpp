@@ -68,16 +68,16 @@ TEST_CASE("modgap1 AimWeaponBehavior: attacking with an aiming weapon sets the s
 	AimWeaponBehavior *aim = dynamic_cast<AimWeaponBehavior *>(a->findModule("AimWeaponBehavior"));
 	REQUIRE(aim != nullptr);
 	w.frames(1);
-	CHECK_FALSE(aim->aiming());
+	CHECK_FALSE(aim->isAiming());
 	a->getAIUpdateInterface()->aiAttackObject(b, CMD_FROM_PLAYER);
-	const int waited = w.runUntil([&]() { return aim->aiming() && a->testModelCondition(kAimNear); }, 80);
+	const int waited = w.runUntil([&]() { return aim->isAiming() && a->testModelCondition(kAimNear); }, 80);
 	REQUIRE(waited >= 0); // tolerance: the frames until the first shot are the attack state's
 	CHECK(a->testModelCondition(kAimStraight)); // the same height: slope 0 is between the thresholds -0.05 and 0.05
 	CHECK_FALSE(a->testModelCondition(kAimHigh));
 	CHECK_FALSE(a->testModelCondition(kAimLow));
 	CHECK_FALSE(a->testModelCondition(kAimFar));
 	a->getAIUpdateInterface()->aiIdle(CMD_FROM_PLAYER);
-	const int calmed = w.runUntil([&]() { return !aim->aiming(); }, 80);
+	const int calmed = w.runUntil([&]() { return !aim->isAiming(); }, 80);
 	REQUIRE(calmed >= 0); // tolerance: the weapon's follow through ends the window
 	CHECK_FALSE(a->testModelCondition(kAimStraight));
 	CHECK_FALSE(a->testModelCondition(kAimNear));
@@ -92,7 +92,7 @@ TEST_CASE("modgap1 AimWeaponBehavior: a weapon without IsAimingWeapon sets nothi
 	REQUIRE(aim != nullptr);
 	a->getAIUpdateInterface()->aiAttackObject(b, CMD_FROM_PLAYER);
 	w.frames(40);
-	CHECK_FALSE(aim->aiming());
+	CHECK_FALSE(aim->isAiming());
 	CHECK_FALSE(a->testModelCondition(kAimStraight));
 }
 

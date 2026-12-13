@@ -107,7 +107,7 @@ TEST_CASE("LOCAL-36: DamageFieldUpdate with ObjectFilter ALL hits only enemies; 
 	REQUIRE(fortress != nullptr);
 	auto *df = dynamic_cast<DamageFieldUpdate *>(fortress->findModule("DamageFieldUpdate"));
 	REQUIRE(df != nullptr);
-	const DamageFieldUpdateModuleData *md = df->moduleData();
+	const DamageFieldUpdateModuleData *md = static_cast<const DamageFieldUpdateModuleData *>(df->getModuleData());
 	REQUIRE(md != nullptr);
 	CHECK(md->m_radius == 60);
 	Object *ally = world.unit("TestAllVictimInfantry", 'A', 240.0f, 200.0f);
@@ -235,7 +235,7 @@ TEST_CASE("LOCAL-36 DamageFieldUpdate xfer: v2 round-trip, v1 UnportedUpdateModu
 	}
 
 	// Real v1 legacy payload produced by UnportedUpdateModule (version 1 + UpdateModule + m_calls)
-	UnportedUpdateModule legacy(fortress, df->moduleData(), 1);
+	UnportedUpdateModule legacy(fortress, static_cast<const DamageFieldUpdateModuleData *>(df->getModuleData()), 1);
 	legacy.update();
 	XferSave v1Save;
 	legacy.xfer(v1Save);

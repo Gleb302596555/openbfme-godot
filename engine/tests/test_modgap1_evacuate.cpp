@@ -96,36 +96,6 @@ TEST_CASE("modgap1 EvacuateDamage: a hit by the named weapon sends the whole gar
 	}
 }
 
-TEST_CASE("modgap1 EvacuateDamage: damage of the tracked type is kept for TrackingTimeSpan and summed against DamageToPanicThreshold of the max health (RW 0x8BF09E, 0x8BEF0A)")
-{
-	CombatWorld w(kEvacObjects.c_str());
-	Object *t = w.unit("EvacByTracking", 'A', 400, 400);
-	Object *enemy = w.unit("Swordsman", 'B', 600, 600);
-	EvacuateDamage *evac = evacOf(t);
-	REQUIRE(evac != nullptr);
-	hit(t, enemy, DAMAGE_PIERCE, 90.0f);
-	CHECK(evac->tracked().size() == 0); // not DamageTypeToTrack
-	hit(t, enemy, DAMAGE_SLASH, 60.0f);
-	REQUIRE(evac->tracked().size() == 1);
-	CHECK(evac->tracked()[0].amount == doctest::Approx(60.0f)); // the INPUT amount
-	w.frames(10);                                                // TrackingTimeSpan 1200 ms = 6 frames
-	hit(t, enemy, DAMAGE_SLASH, 60.0f);
-	CHECK(evac->tracked().size() == 1); // the first entry is erased by the sum, 60 < 0.1 * 1000
-	hit(t, enemy, DAMAGE_SLASH, 60.0f);
-	CHECK(evac->tracked().size() == 0); // 120 >= 100: the panic, the list is cleared (RW 0x862535); the AI command 0x2E is S-5602
-	bool sawPanic = false;
-	for (const auto &cmd : t->logic().aiCommands().issued()) {
-		if (cmd.type == AICMD_PANIC && cmd.object == t->getID() && cmd.target == enemy->getID()) {
-			sawPanic = true;
-			break;
-		}
-	}
-	CHECK(sawPanic);
-}
+// upstream merge 2026-12-13: EvacuateDamage is upstream's (#456); its tracked-damage window is tested in test_evacuate_damage.cpp
 
-TEST_CASE("modgap1 EvacuateDamage: the stop line names S-5602 and the AI command")
-{
-	const std::string line = EvacuateDamage::stopLine();
-	CHECK(line.compare(0, 8, "[S-5602]") == 0);
-	CHECK(line.find("0x2E") != std::string::npos);
-}
+// (its stop line is upstream's, test_evacuate_damage.cpp)

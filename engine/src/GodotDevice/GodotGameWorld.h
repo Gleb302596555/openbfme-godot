@@ -794,6 +794,8 @@ private:
 		int64_t occlusionInstance = -1;     ///< the instance it was handed to
 		const void *shadowState = nullptr;  ///< S-3304: the model condition state and module data the shadow eligibility was made from
 		const void *shadowData = nullptr;
+		uint64_t shadowDecalId = 0;       ///< the fork's additive drawable decal (switched off: kUpstreamAdditiveShadowDecal, Local 14 / 19 draw it)
+		std::string shadowDecalTexture;
 		int64_t shadowInstance = -1;        ///< the instance it was handed to
 		bool shadowOn = true;               ///< TOP20 #24: the drawable's shadowsEnabled() it was made with
 		bool shadowSuppress = false;        ///< lane PORT-91: a contained object's contain refused its shadow while it is contained (issue #239, RW 0x4C7848)

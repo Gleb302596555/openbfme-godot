@@ -287,27 +287,7 @@ TEST_CASE("modgap1 OneRingPenaltyUpdate: taking the ring off in time removes the
 	CHECK(ring->penaltyFrame() == 0);
 }
 
-TEST_CASE("modgap1 GiantBirdSlowDeathBehavior: the first clear point is on the ring of the two radii, x from the sine (RW 0x66A61A)")
-{
-	CombatWorld w(kBirdObjects.c_str());
-	w.logic->partition().setRegion(0.0f, 0.0f, 1000.0f, 1000.0f);
-	Object *flyer = w.unit("Flyer", 'A', 300, 300);
-	w.unit("Block", 'B', 300, 300);
-	w.frames(1);
-	KindOfMaskType kinds{};
-	const int structure = ObjectTemplateInfoBuilder::kindOfIndex("STRUCTURE");
-	REQUIRE(structure >= 0);
-	kinds[(size_t)structure / 32] |= 1u << (structure % 32);
-	const Coord3D in{ 300.0f, 300.0f, 0.0f };
-	Coord3D out = in;
-	// the flyer's own radius 8 is below RW's minimum 10: rings 10, 20, 30 are inside 30 + 10, ring 40 is not strictly inside
-	REQUIRE(GiantBirdSlowDeathBehavior::findClearPoint(*flyer, 200.0f, in, out, kinds));
-	CHECK(out.y == doctest::Approx(260.0f)); // tolerance: sin / cos of a float32 -PI
-	CHECK(out.x == doctest::Approx(300.0f)); // tolerance: sin / cos of a float32 -PI
-	Coord3D unchanged = in;
-	CHECK_FALSE(GiantBirdSlowDeathBehavior::findClearPoint(*flyer, 30.0f, in, unchanged, kinds)); // no ring within the radius is clear
-	CHECK(unchanged.y == in.y);
-}
+// upstream merge 2026-12-13: the class is upstream's (#518); its clear-point search (findClearCrashPlace) is tested in test_giant_bird_slow_death.cpp
 
 TEST_CASE("modgap1 GiantBirdSlowDeathBehavior: a killed flyer starts its crash flight to a point clear of CrashAvoidKindOfs (RW 0x86511C)")
 {
@@ -320,7 +300,7 @@ TEST_CASE("modgap1 GiantBirdSlowDeathBehavior: a killed flyer starts its crash f
 	w.frames(1);
 	flyer->kill(DAMAGE_UNRESISTABLE, DEATH_NORMAL);
 	REQUIRE(death->isSlowDeathActivated());
-	CHECK(death->crashTarget().y == doctest::Approx(260.0f)); // tolerance: sin / cos of a float32 -PI
+	CHECK(death->crashPlace().y == doctest::Approx(260.0f)); // tolerance: sin / cos of a float32 -PI
 	PhysicsBehavior *physics = flyer->physicsModule();
 	REQUIRE(physics != nullptr);
 	CHECK(physics->isFlying());

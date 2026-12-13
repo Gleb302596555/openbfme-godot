@@ -3,6 +3,7 @@
 // relies on (RW_GAME_DAT), among them that the caller found for SoundPromotedVeteran / Elite / Hero is unreferenced.
 
 #include "doctest.h"
+#include "Common/AsciiString.h"
 
 #include "CombatTestUtil.h"
 #include "HudTestUtil.h"

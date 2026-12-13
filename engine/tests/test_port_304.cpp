@@ -53,7 +53,7 @@ Coord3D crashOf(const char *deathFields)
 	w.frames(1);
 	flyer->kill(DAMAGE_UNRESISTABLE, DEATH_NORMAL);
 	REQUIRE(death->isSlowDeathActivated());
-	return death->crashTarget();
+	return death->crashPlace();
 }
 } // namespace
 

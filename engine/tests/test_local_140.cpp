@@ -34,6 +34,11 @@ struct Local140FiringHost : FiringTrackerHost
 	std::uint32_t weaponBonusConditionMask() override { return bonusMask; }
 	void setWeaponBonusConditionMask(std::uint32_t mask) override { bonusMask = mask; }
 	void reloadAllWeapons() override {}
+	// the FiringTracker host since the upstream merge of 2026-12-13 (upstream's FIRINGTRACKER-1 interface)
+	void clearAndSetFireConditions(unsigned, unsigned) override {}
+	bool victimHordeID(unsigned, unsigned &) override { return false; }
+	void postSpeedUpVoice() override {}
+	void setWakeFrame(std::uint32_t) override {}
 };
 } // namespace
 

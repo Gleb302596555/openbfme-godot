@@ -519,8 +519,8 @@ TEST_CASE("PORT-257 neighbor GiantBirdSlowDeathBehavior: killed bird picks clear
 	beast->kill(DAMAGE_UNRESISTABLE, DEATH_NORMAL);
 	REQUIRE(death->isSlowDeathActivated());
 	// Flyer radius 25 + obstacle radius 30 = 55; clear ring lies outside obstacle
-	const float dx = death->crashTarget().x - 300.0f;
-	const float dy = death->crashTarget().y - 300.0f;
+	const float dx = death->crashPlace().x - 300.0f;
+	const float dy = death->crashPlace().y - 300.0f;
 	// tolerance: findClearPoint searches discrete ring samples outside combined radii (25 + 30 = 55)
 	CHECK(std::hypot(dx, dy) >= 55.0f);
 	PhysicsBehavior *physics = beast->physicsModule();
@@ -538,9 +538,9 @@ TEST_CASE("PORT-257 neighbor GiantBirdSlowDeathBehavior: killed bird picks clear
 		XferLoad loader(saved.data());
 		death2->xfer(loader);
 	}
-	CHECK(death2->crashTarget().x == death->crashTarget().x);
-	CHECK(death2->crashTarget().y == death->crashTarget().y);
-	CHECK(death2->crashTarget().z == death->crashTarget().z);
+	CHECK(death2->crashPlace().x == death->crashPlace().x);
+	CHECK(death2->crashPlace().y == death->crashPlace().y);
+	CHECK(death2->crashPlace().z == death->crashPlace().z);
 }
 
 // Neighbor test for GiantBirdAIUpdate normal flight + FellBeastSwoopPower on a non-bird AI (RW 0x76CDFB, RW 0x8CB28B)
