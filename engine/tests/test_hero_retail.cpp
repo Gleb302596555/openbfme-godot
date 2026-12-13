@@ -2593,6 +2593,10 @@ TEST_CASE("capture flag presentation: re-capturing a captured flag lowers the pr
 	}
 	CHECK(downFrames == 16);
 	CHECK(enteredFlagUp);
+	for (const std::string &e : drawables.report().errors)
+	{
+		MESSAGE("drawable error: " << e);
+	}
 	CHECK(drawables.report().errors.empty());
 }
 
