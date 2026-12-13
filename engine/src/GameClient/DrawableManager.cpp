@@ -717,7 +717,6 @@ void DrawableManager::updateEvaAnnounces(const LogicSnapshot &snapshot)
 		}
 	}
 
-	advanceClientFrame(elapsedMs); // LOCAL-25: DrawablePhysics.cpp (client only)
 }
 
 void DrawableManager::syncTransforms(const LogicSnapshot &snapshot, double alpha, bool interpolate)

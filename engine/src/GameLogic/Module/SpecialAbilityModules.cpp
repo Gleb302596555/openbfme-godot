@@ -533,6 +533,13 @@ SpecialAbilityUpdate::SpecialAbilityUpdate(Thing *thing, const SpecialAbilityUpd
 SpecialAbilityUpdate::~SpecialAbilityUpdate()
 {
 	SpecialAbilityUpdate::finishAbility(true, true);
+	// lane PORT-93: RW 0x85311B pushes module + 0x38 to the manager's vslot 0x6C (removeAudioEvent) and RW 0x853131 stores 1 back into + 0x38: a module
+	// that goes while its loop sounds (the object destroyed, a load replacing the world) takes its loop with it: the audio side's entry is this module's
+	// key, which nothing else would ever remove
+	if (m_activeLoopHeld)
+	{
+		stopActiveLoopSound();
+	}
 }
 
 unsigned SpecialAbilityUpdate::now() const
@@ -840,17 +847,6 @@ void SpecialAbilityUpdate::startActiveLoopSound()
 	m_activeLoopHeld = true;
 }
 
-// lane PORT-93: RW 0x85311B pushes module + 0x38 to the manager's vslot 0x6C (removeAudioEvent) and RW 0x853131 stores 1 back into + 0x38 (the value the
-// constructor's RW 0x851D42 leaves); both run before the preparation's end (RW 0x853134 -> 0x85260A). Removal of a handle that does not sound is a no-op (RW 0x45CEE9).
-SpecialAbilityUpdate::~SpecialAbilityUpdate()
-{
-	// a module that goes while its loop sounds (the object destroyed, a load replacing the world) takes its loop with it: the audio side's entry is
-	// this module's key, which nothing else would ever remove
-	if (m_activeLoopHeld)
-	{
-		stopActiveLoopSound();
-	}
-}
 
 void SpecialAbilityUpdate::stopActiveLoopSound()
 {
