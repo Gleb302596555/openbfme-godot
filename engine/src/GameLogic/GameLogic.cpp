@@ -829,7 +829,8 @@ void GameLogic::runModules(int phase)
 				{
 					sleep = (int)UPDATE_SLEEP_FOREVER; // RW 0x62EA85 `test byte [obj + 0x94], 1`
 				}
-				else if (p == (int)PHASE_FINAL && (size_t)i < m_weaponStatusWork.size() && m_weaponStatusWork[(size_t)i].module == u)
+				else if (p == (int)PHASE_FINAL && (size_t)i < m_weaponStatusWork.size() && m_weaponStatusWork[(size_t)i].module == u &&
+					!m_weaponStatusWork[(size_t)i].weapons->firingTrackerRanOn(m_frame))
 				{
 					// lane PERF-WS: the module's update is its WeaponStatusHelper's: the conditions computed on the pool before the pass are applied
 					// here, where update would have computed them (nothing of the pass so far changed what they read), and the sleep is update's,
@@ -857,7 +858,7 @@ void GameLogic::runModules(int phase)
 	}
 }
 
-// lane PERF-WS: the final list is the WeaponStatusHelpers (the FiringTrackerHelper shell sleeps forever; nothing wakes it). A helper's update
+// lane PERF-WS: the final list is the WeaponStatusHelpers and the FiringTrackerHelpers (lane FIRINGTRACKER-1: awake after a shot; the pre-pass gives them no entry). A helper's update
 // reads its own object alone (its statuses, its weapons' timers and ammo) and writes its own weapons' slot conditions and model conditions, so
 // no module of the pass changes what a later one computes: the conditions of every module the pass will update are computed here on the logic
 // job pool, against the list at the pass's start, with the pass's own tests, and the pass applies them in list order (the model conditions are
@@ -886,6 +887,11 @@ void GameLogic::prepareWeaponStatusWork(const std::vector<UpdateModule *> &vec)
 			if (!(disabled == DISABLEDMASK_NONE || (disabled & u->getDisabledTypesToProcess()) != 0) || obj->testStatus(OBJECT_STATUS_DESTROYED))
 			{
 				continue; // the pass skips it, or sleeps it forever
+			}
+			if (u->isFiringTrackerHelper())
+			{
+				continue; // lane FIRINGTRACKER-1: no entry, the pass runs its update (it writes its own object alone; a later WeaponStatusHelper entry
+				          // of the same object is recomputed in the pass: firingTrackerRanOn)
 			}
 			ObjectWeapons *weapons = u->weaponStatusWeapons();
 			if (!weapons)
@@ -1433,6 +1439,12 @@ std::uint32_t GameLogic::hashState(std::vector<StateHashSection> *sections, std:
 		if (m_rankLevelLimitScripted)
 		{
 			x.addI32(m_rankLevelLimit);
+		}
+		// PORT-301: GameLogic + 0x9F (m_heroExperienceSharing) when toggled off by SET_HERO_EXPERIENCE_SHARING (RW 0x7BD3D1);
+		// games where it stays at its retail default (true, RW 0x62D299) keep their existing hashes.
+		if (!m_heroExperienceSharing)
+		{
+			x.addBool(false);
 		}
 		x.addU32(m_nextObjectID);
 		if (ModEngineFeatures::has(ModEngineFeature::EdainUnchainedUniqueProductionId))

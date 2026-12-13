@@ -1,5 +1,5 @@
 // OpenBFME. GPL-3.0.
-// See GameLogic/Module/GiantBirdSlowDeathBehavior.h for the target facts and the addresses.
+// See GameLogic/Module/GiantBirdSlowDeathBehavior.h for the target facts and what is inference.
 
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic ignored "-Winvalid-offsetof"
@@ -9,10 +9,9 @@
 
 #include "Common/StateHash.h"
 #include "Common/Thing/ModuleFactory.h"
+#include "Common/Xfer.h"
 #include "GameLogic/Combat/CombatQueries.h"
 #include "GameLogic/GameLogic.h"
-#include "GameLogic/Locomotor.h"
-#include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/GiantBirdAIUpdate.h"
 #include "GameLogic/Module/PhysicsBehavior.h"
 #include "GameLogic/Object/Object.h"
@@ -21,29 +20,26 @@
 #include "GameLogic/SnapshotXfer.h"
 
 #include <cstddef>
-#include <memory>
+#include <cstdint>
 #include <stdexcept>
-#include <vector>
+#include <string>
 
 namespace
 {
 typedef GiantBirdSlowDeathBehaviorModuleData Data;
 
-const int kConditionMoving = 0x3D; // RW 0x86516D
-const float kPi = 3.14159274f;     // RW 0xBDD388
-const float kTwoPi = 6.28318548f;  // RW 0xBDD38C
-const float kMinRadius = 10.0f;    // RW 0xBD83D8
-
+// stop S-5606 (the entry of #487, Gleb302596555): the fields that no code of the class reads
 const char kStop[] =
-	"[S-5606] GiantBirdSlowDeathBehavior (RW 0x86511C, 0x865009, 0x66A61A) crashes the flyer clear of CrashAvoidKindOfs; FXHitGround, OCLHitGround and "
-	"DelayFromGroundToFinalDeath are read by none of these functions (CrashAvoidStrength and NeedToMaintainFlailingHeight: RotWK reads neither, PORT-304)";
+	"[S-5606] GiantBirdSlowDeathBehavior (RW 0x86511C, 0x865009, 0x66A61A) crashes the flyer clear of CrashAvoidKindOfs; FXHitGround, OCLHitGround, "
+	"DelayFromGroundToFinalDeath, CrashAvoidStrength and NeedToMaintainFlailingHeight are parsed and read by none of the class's functions (RotWK 2.01, BFME2 1.06)";
 
+// RW 0x73A302 / 0x73A368: kept by name (nothing in the class reads them)
 void parseName(INI *ini, void *, void *store, const void *)
 {
-	*static_cast<std::string *>(store) = ini->getNextToken(); // RW 0x73A302 / 0x73A368: the stores are the client's and the OCL lane's
+	*static_cast<std::string *>(store) = ini->getNextToken();
 }
 
-// RW 0xC59430, in the binary's row order
+// RW 0xC59430
 const FieldParse kFields[] = {
 	{ "FXHitGround", parseName, nullptr, (int)offsetof(Data, m_fxHitGround) },
 	{ "OCLHitGround", parseName, nullptr, (int)offsetof(Data, m_oclHitGround) },
@@ -55,13 +51,13 @@ const FieldParse kFields[] = {
 	{ nullptr, nullptr, nullptr, 0 }
 };
 
-// RW 0x70C4FE with an empty clear mask
-bool hasEveryKind(const Object &o, const KindOfMaskType &kinds)
+// RW 0x70B8C7 with an empty forbidden mask: every bit of `required` is set
+bool hasAllKinds(const Object &o, const KindOfMaskType &required)
 {
-	const KindOfMaskType &k = o.getKindOf();
-	for (size_t i = 0; i < k.size(); ++i)
+	const KindOfMaskType &have = o.getKindOf();
+	for (size_t i = 0; i < required.size(); ++i)
 	{
-		if ((k[i] & kinds[i]) != kinds[i])
+		if ((required[i] & have[i]) != required[i])
 		{
 			return false;
 		}
@@ -70,57 +66,67 @@ bool hasEveryKind(const Object &o, const KindOfMaskType &kinds)
 }
 } // namespace
 
-// RW 0x864F34 (GiantBirdSlowDeathBehavior::buildFieldParse)
 void GiantBirdSlowDeathBehaviorModuleData::buildFieldParse(MultiIniFieldParse &p)
 {
-	SlowDeathBehaviorModuleData::buildFieldParse(p); // RW 0xC58A98, 0xC76BD8
+	SlowDeathBehaviorModuleData::buildFieldParse(p); // RW 0xC58A98 and the DieMux rows (0xC76BD8)
 	p.add(kFields);                                  // RW 0xC59430
 }
 
-const char *GiantBirdSlowDeathBehavior::stopLine()
+void GiantBirdSlowDeathBehavior::registerModule(ModuleFactory &modules)
 {
-	return kStop;
+	static const char kName[] = "GiantBirdSlowDeathBehavior";
+	modules.bindTypedData<Data>(kName, MODULETYPE_BEHAVIOR);
+	modules.bindModuleProc(kName, MODULETYPE_BEHAVIOR, [](Thing *thing, const ModuleData *data, const ModuleFactory::ModuleTemplate &) -> std::unique_ptr<Module> {
+		const Data *typed = dynamic_cast<const Data *>(data);
+		if (!typed)
+		{
+			throw std::logic_error(std::string(kName) + ": the module data is not typed");
+		}
+		return std::make_unique<GiantBirdSlowDeathBehavior>(thing, typed);
+	});
 }
 
 GiantBirdSlowDeathBehavior::GiantBirdSlowDeathBehavior(Thing *thing, const Data *data)
 	: SlowDeathBehavior(thing, data)
-	, m_bird(data)
+	, m_birdData(data)
 {
 }
 
-// RW 0x66A61A
-bool GiantBirdSlowDeathBehavior::findClearPoint(const Object &obj, float radius, const Coord3D &in, Coord3D &out, const KindOfMaskType &kinds)
+// RW 0x66A61A. TARGET FACTS: r = the object's bounding sphere radius (Object + 0xBC), at least 10.0 (RW 0xBD83D8); the objects with every kind of `kinds` within `radius` of
+// `pos` (RW 0xA39340: FROM_CENTER_2D, near to far); the rings ring = r, 2 r, ... while radius >= ring: the angle from -pi in steps of 2 pi / ((ring * 2 pi) * (1 / r)) up to pi;
+// the spot x = fsin(angle) * ring + x, y = fcos(angle) * ring + y (RW 0x42F4D0 / 0x42F4E0, x87 PC24, one store each); it is free when for no object (its + 0xBC + r)^2 is
+// above dy^2 + dx^2 (SSE). The first free spot is the result
+bool GiantBirdSlowDeathBehavior::findClearCrashPlace(const Object &obj, float radius, const Coord3D &pos, const KindOfMaskType &kinds, Coord3D &out)
 {
-	const float own = CombatQueries::boundingCircleRadius(obj);
-	const float r = kMinRadius > own ? kMinRadius : own; // RW 0x66A645 .. 0x66A64E
-	PartitionFilterFn filter([&](Object &o) { return hasEveryKind(o, kinds); });
-	const PartitionHits hits = obj.logic().partition().iterateObjectsInRange(in, radius, FROM_CENTER_2D, { &filter }, ITER_SORTED_NEAR_TO_FAR);
-	if (!(radius >= r))
-	{
-		return false; // RW 0x66A6A6
-	}
-	const float inverse = SimMath::divf32(1.0f, r); // RW 0x66A6AC
+	const float own = CombatQueries::boundingSphereRadius(obj);
+	const float r = 10.0f > own ? 10.0f : own;
+	PartitionFilterFn kind([&](Object &o) { return hasAllKinds(o, kinds); }); // RW 0x660DB2
+	const PartitionHits hits = obj.logic().partition().iterateObjectsInRange(pos, radius, FROM_CENTER_2D, { &kind }, ITER_SORTED_NEAR_TO_FAR);
+	const float kPi = 3.1415927410125732f, kTwoPi = 6.2831854820251465f; // RW 0xBDD388 / 0xBDD38C
+	const float inverse = SimMath::divf32(1.0f, r);
 	for (float ring = r; radius >= ring; ring = SimMath::addf32(ring, r))
 	{
 		const float step = SimMath::divf32(kTwoPi, SimMath::mulf32(SimMath::mulf32(ring, kTwoPi), inverse));
 		for (float angle = -kPi; kPi >= angle; angle = SimMath::addf32(angle, step))
 		{
-			const Coord3D p{ SimMath::addf32(SimMath::mulf32(SimMath::sinf32(angle), ring), in.x), SimMath::addf32(SimMath::mulf32(SimMath::cosf32(angle), ring), in.y), in.z };
-			bool clear = true;
+			Coord3D spot = pos;
+			spot.x = SimMath::fstpDword(SimMath::pc24AddW(SimMath::pc24MulW(SimMath::sind(angle), (double)ring), (double)spot.x));
+			spot.y = SimMath::fstpDword(SimMath::pc24AddW(SimMath::pc24MulW(SimMath::cosd(angle), (double)ring), (double)spot.y));
+			bool isFree = true;
 			for (const PartitionHit &hit : hits)
 			{
-				const float rr = SimMath::addf32(CombatQueries::boundingCircleRadius(*hit.object), r);
-				const float dy = SimMath::subf32(hit.object->getPosition()->y, p.y);
-				const float dx = SimMath::subf32(hit.object->getPosition()->x, p.x);
-				if (SimMath::mulf32(rr, rr) > SimMath::addf32(SimMath::mulf32(dy, dy), SimMath::mulf32(dx, dx)))
+				const float reach = SimMath::addf32(CombatQueries::boundingSphereRadius(*hit.object), r);
+				const float dy = SimMath::subf32(hit.object->getPosition()->y, spot.y);
+				const float dx = SimMath::subf32(hit.object->getPosition()->x, spot.x);
+				if (SimMath::mulf32(reach, reach) > SimMath::addf32(SimMath::mulf32(dy, dy), SimMath::mulf32(dx, dx)))
 				{
-					clear = false; // RW 0x66A76E
+					isFree = false;
 					break;
 				}
 			}
-			if (clear)
+			if (isFree)
 			{
-				out = p;
+				out = spot;
 				return true;
 			}
 		}
@@ -133,52 +139,51 @@ void GiantBirdSlowDeathBehavior::beginSlowDeath(const DieModuleInterface::Event 
 {
 	SlowDeathBehavior::beginSlowDeath(event); // RW 0x860E93
 	Object *obj = getObject();
-	GameLogic &logic = obj->logic();
-	Coord3D target = *obj->getPosition();
-	PhysicsBehavior *physics = obj->physicsModule();
-	if (AIUpdateInterface *ai = obj->getAIUpdateInterface())
+	PhysicsBehavior *phys = PhysicsBehavior::find(*obj); // Object + 0x264
+	Coord3D place = *obj->getPosition();
+	if (AIUpdateInterface *ai = obj->getAIUpdateInterface()) // Object + 0x260
 	{
-		if (obj->testModelCondition(kConditionMoving))
+		if (m_movingAtDeath) // RW 0x865171: MOVING (see CombatModules.h)
 		{
-			GiantBirdAIUpdate *bird = dynamic_cast<GiantBirdAIUpdate *>(ai); // slot 0x188: null but for a giant bird
+			const GiantBirdAIUpdate *bird = dynamic_cast<const GiantBirdAIUpdate *>(ai); // AI vslot 0x188
 			if (!bird)
 			{
 				return; // RW 0x865186
 			}
-			const float speed = SimMath::mulf32(bird->flight().speed, 5.0f); // RW 0xBDAE58
-			if (speed > 50.0f)                                         // RW 0xBD88C4
+			const float ahead = SimMath::mulf32(bird->flight().speed, 5.0f);
+			if (ahead > 50.0f)
 			{
 				const float angle = obj->getOrientation();
-				target.x = SimMath::addf32(SimMath::mulf32(SimMath::cosf32(angle), speed), target.x);
-				target.y = SimMath::addf32(SimMath::mulf32(SimMath::sinf32(angle), speed), target.y);
-				if (physics)
+				place.x = SimMath::fstpDword(SimMath::pc24AddW(SimMath::pc24MulW(SimMath::cosd(angle), (double)ahead), (double)place.x));
+				place.y = SimMath::fstpDword(SimMath::pc24AddW(SimMath::pc24MulW(SimMath::sind(angle), (double)ahead), (double)place.y));
+				if (phys)
 				{
-					physics->setAllowBouncing(true); // RW 0x8651DF: + 0x5D
+					phys->setAllowBouncing(true); // RW 0x8651DF
 				}
 			}
 		}
-		findClearPoint(*obj, m_bird->m_crashAvoidRadius, target, target, m_bird->m_crashAvoidKindOfs); // RW 0x86520B
+		findClearCrashPlace(*obj, m_birdData->m_crashAvoidRadius, place, m_birdData->m_crashAvoidKindOfs, place); // RW 0x86520B
 	}
-	target.z = logic.getGroundHeight(target.x, target.y);
-	m_crashTarget = target;
-	if (physics) // RW reads + 0x264 unchecked
+	place.z = obj->logic().getGroundHeight(place.x, place.y); // RW 0x865229
+	m_crashPlace = place;
+	if (phys)
 	{
-		physics->flyTo(target, 0.0f, 30.0f); // RW 0x865253 (RW 0xBDAE54)
+		phys->flyTo(place, 0.0f, 30.0f); // RW 0x865253
 	}
-	logic.noteStop(kStop);
+	obj->logic().noteStop(kStop);
 }
 
 // RW 0x865009
 UpdateSleepTime GiantBirdSlowDeathBehavior::update()
 {
-	const PhysicsBehavior *physics = getObject()->physicsModule();
-	if (physics && physics->hasBounced())
+	const PhysicsBehavior *phys = PhysicsBehavior::find(*getObject());
+	if (phys && phys->bounced())
 	{
-		setHitGroundPending(); // RW 0x865018
+		setHitGroundPending();
 	}
 	if (isSlowDeathActivated())
 	{
-		SlowDeathBehavior::update(); // RW 0x865022
+		(void)SlowDeathBehavior::update(); // RW 0x860B39
 	}
 	return UPDATE_SLEEP_NONE;
 }
@@ -186,28 +191,26 @@ UpdateSleepTime GiantBirdSlowDeathBehavior::update()
 void GiantBirdSlowDeathBehavior::crc(StateHasher &h) const
 {
 	SlowDeathBehavior::crc(h);
-	h.addFloat(m_crashTarget.x);
-	h.addFloat(m_crashTarget.y);
-	h.addFloat(m_crashTarget.z);
+	h.addFloat(m_crashPlace.x);
+	h.addFloat(m_crashPlace.y);
+	h.addFloat(m_crashPlace.z);
 }
 
-// RW 0x0086502B
+// RW 0x86502B (OpenBFME native snapshot, S-4190; + 0x50, + 0x60 and + 0x64 never change). Version 2 is the port's block. Version 1 is the block an OpenBFME build wrote while the class was an unported shell (UnportedUpdateModule::xfer: the UpdateModule block, asleep for good, and the shell's call count, a report counter that is dropped): such a
+// module never began a death, so it keeps the constructor's state and the shell's sleep
 void GiantBirdSlowDeathBehavior::xfer(Xfer &x)
 {
-	SnapshotXfer::version(x, 1, 1);
+	XferVersion v{ 1, 2 };
+	x.xferVersion(v);
+	if (v.current < 2)
+	{
+		xferUpdateModule(x);
+		std::uint32_t shellCalls = 0;
+		x.xferUnsignedInt(&shellCalls);
+		return;
+	}
 	SlowDeathBehavior::xfer(x);
-	SnapshotXfer::coord3D(x, m_crashTarget);
-}
-
-void GiantBirdSlowDeathBehavior::registerClass(ModuleFactory &modules)
-{
-	modules.bindTypedData<Data>("GiantBirdSlowDeathBehavior", MODULETYPE_BEHAVIOR);
-	modules.bindModuleProc("GiantBirdSlowDeathBehavior", MODULETYPE_BEHAVIOR, [](Thing *thing, const ModuleData *data, const ModuleFactory::ModuleTemplate &) -> std::unique_ptr<Module> {
-		const Data *typed = dynamic_cast<const Data *>(data);
-		if (!typed)
-		{
-			throw std::logic_error("GiantBirdSlowDeathBehavior: the module data is not typed");
-		}
-		return std::make_unique<GiantBirdSlowDeathBehavior>(thing, typed);
-	});
+	x.xferReal(&m_crashPlace.x);
+	x.xferReal(&m_crashPlace.y);
+	x.xferReal(&m_crashPlace.z);
 }

@@ -15,6 +15,7 @@
 #include "Common/SpecialPower.h"
 #include "Common/Thing/ThingTemplate.h"
 #include "GameLogic/ActionManager.h"
+#include "GameLogic/ObjectFilterMatch.h"
 #include "GameLogic/Object/ExperienceTracker.h"
 #include "Common/ModelState.h"
 #include "GameLogic/System/ShroudManager.h"
@@ -204,7 +205,7 @@ void runObject(FactRig &r, const std::string &faction, const std::string &name, 
 		}
 		// the enemy must be in the player's sight before an attack order on it counts (VIS-1: a fogged target refuses a player's order, RW 0x82C167)
 		auto anyFogged = [&]() {
-			bool fogged = false;
+			bool fogged = !enemy->getContain() && ShroudManager::isShroudedForAction(*o, *enemy); // a structure target (the outpost above) itself
 			if (enemy->getContain() && enemy->getContain()->getContainedItemsList())
 			{
 				for (Object *m : *enemy->getContain()->getContainedItemsList())

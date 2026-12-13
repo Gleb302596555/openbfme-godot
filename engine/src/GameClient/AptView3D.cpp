@@ -76,6 +76,11 @@ void AptView3DCopyRect(float x, float y, float w, float h, float out[4])
 	out[3] = std::max(0.0f, y1 - y0);
 }
 
+bool AptView3DFadedOut(float maxFade)
+{
+	return !(maxFade >= 1.0f / 64.0f); // a NaN fade draws nothing either
+}
+
 bool AptView3DOnMenuLevel(const std::string &path, const std::vector<int> &menuLevels)
 {
 	static const char kPrefix[] = "_level";

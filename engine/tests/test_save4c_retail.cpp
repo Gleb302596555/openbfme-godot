@@ -733,13 +733,15 @@ TEST_CASE("save4c retail hostile inputs (SAVES.md section 8, rules 3 to 5): for 
 		refused(t, { "shroud" }, badStatus, "block '" + t + "': shroud: a record's status 9 is outside 0 .. 4");
 	}
 	// ---- obfme:SkirmishAI: version, started, the attacked-at ids, the EXPANSION heuristic's frame counter (version 3), the assist timers (count, 8 bytes
-	// each), the data flag and hash, the info players ----
+	// each), the ARMY_BREAKER list (version 8: count, 8 bytes each), the data flag and hash, the info players ----
 	{
 		const std::string t = "obfme:SkirmishAI";
 		std::vector<std::uint8_t> one;
 		logic.gameState().saveBlocks({ t }, one);
 		const size_t p = payloadOffset(t), assist = p + 10;
-		const size_t info = assist + 4 + 8 * (size_t)u32At(one, assist) + 5;
+		// from version 8 the ARMY_BREAKER list (count, 8 bytes each) follows the assist timers; this scene writes version 9 (PORT-39), whose list is empty
+		const size_t armyBreaker = assist + 4 + 8 * (size_t)u32At(one, assist);
+		const size_t info = (one[p] >= 8 ? armyBreaker + 4 + 8 * (size_t)u32At(one, armyBreaker) : armyBreaker) + 5;
 		REQUIRE(u32At(one, info) >= 2u); // tolerance: a precondition (two info players to make one the other's twin)
 		const int players = logic.players().getPlayerCount();
 		refused(t, { "skirmish AI" }, withU32(one, assist, big), "block '" + t + "': " + countError(big, 8, payloadSize(one, t) - 14));
@@ -1565,7 +1567,9 @@ TEST_CASE("save4c hostile inputs, nested containers and caps (review r2): an ove
 		std::vector<std::uint8_t> one;
 		logic.gameState().saveBlocks({ t }, one);
 		const size_t p = payloadOffset(t), assist = p + 10;
-		const size_t info = assist + 4 + 8 * (size_t)u32At(one, assist) + 5;
+		// from version 8 the ARMY_BREAKER list (count, 8 bytes each) follows the assist timers; this scene writes version 9 (PORT-39), whose list is empty
+		const size_t armyBreaker = assist + 4 + 8 * (size_t)u32At(one, assist);
+		const size_t info = (one[p] >= 8 ? armyBreaker + 4 + 8 * (size_t)u32At(one, armyBreaker) : armyBreaker) + 5;
 		const size_t records = info + 4 + 4 * (size_t)u32At(one, info);
 		REQUIRE(u32At(one, records) > 0u); // tolerance: a precondition (the game has player info records)
 		const size_t army = records + 4 + 4 + 1; // record 0: its player, the collector's version, its army list's count

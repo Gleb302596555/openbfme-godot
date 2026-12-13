@@ -46,7 +46,8 @@ const char *ModEngineFeatures::name(ModEngineFeature f)
 	case F::EdainUnchainedUpgradeDescription: return "edain-unchained.upgrade-description";
 	case F::EdainUnchainedObserverCommandRange: return "edain-unchained.observer-command-range";
 	case F::EdainUnchainedProductionSplit: return "edain-unchained.production-split";
-	case F::EnnorathStanceKeepsMoving: return "ennorath.stance-keeps-moving";
+	case F::Patch202HoldGroundKeepsMove: return "patch-202.hold-ground-keeps-move";
+	case F::Patch202BuildingLimitCountsPhantoms: return "patch-202.building-limit-counts-phantoms";
 	case F::EnnorathMiddleClickCamera: return "ennorath.middle-click-camera";
 	case F::EnnorathEvacuateContainers: return "ennorath.evacuate-containers";
 	case F::EnnorathOptionsPages: return "ennorath.options-pages";
@@ -57,7 +58,6 @@ const char *ModEngineFeatures::name(ModEngineFeature f)
 	case F::EnnorathObserverCommandRange: return "ennorath.observer-command-range";
 	case F::EnnorathCommandSet64: return "ennorath.commandset-64";
 	case F::EnnorathUpgrades5120: return "ennorath.upgrades-5120";
-	case F::EnnorathBuildingLimitFix: return "ennorath.building-limit-fix";
 	case F::EnnorathSpellStoreDelay: return "ennorath.spell-store-delay";
 	case F::EnnorathSelectAllBuildings: return "ennorath.select-all-buildings";
 	case F::EnnorathReplayControls: return "ennorath.replay-tabs-chat-pause";
@@ -101,10 +101,13 @@ const std::vector<ModEngineFeatures::Profile> &ModEngineFeatures::knownBinaries(
 		// Ennorath 1.9.8.5's pySAGE-patched game.dat: the MD5 of the mod's RotWK\game.dat and the All In One service's Ennorath 1.9.8.5 package
 		// ("engine_edits": "Ennorath: game.dat md5 fc32e4c4..."). Its sections are named by patch; docs/ennorath/ENNORATH_EXE.md maps each to its hooks
 		// in the retail code. The features below rebuild the edits the owner took; the line below names what is left out.
-		{ "fc32e4c4142b5c607b90972eaf448400", "Ennorath 1.9.8.5 game.dat",
-			{ F::EnnorathStanceKeepsMoving, F::EnnorathMiddleClickCamera, F::EnnorathEvacuateContainers,
+		// The same binary is Patch 2.02 9.8.6's lotrbfme2ep1.exe (upstream's profile, PR #409 / #423 / #425; merged 2026-12-13): one entry, the
+		// fork's, which rebuilds the settings menu (.optui / .optfix) and so keeps apt/options.big; .stancem and .bldcap use upstream's shared names
+		// patch-202.hold-ground-keeps-move / patch-202.building-limit-counts-phantoms.
+		{ "fc32e4c4142b5c607b90972eaf448400", "Ennorath 1.9.8.5 game.dat / Patch 2.02 9.8.6 lotrbfme2ep1.exe",
+			{ F::Patch202HoldGroundKeepsMove, F::EnnorathMiddleClickCamera, F::EnnorathEvacuateContainers,
 			  F::EnnorathOptionsPages, F::EnnorathOptionHotkeys, F::EnnorathOnlineDelayFix, F::EnnorathLobbyMapSearch, F::EnnorathChatMute,
-			  F::EnnorathObserverCommandRange, F::EnnorathCommandSet64, F::EnnorathUpgrades5120, F::EnnorathBuildingLimitFix,
+			  F::EnnorathObserverCommandRange, F::EnnorathCommandSet64, F::EnnorathUpgrades5120, F::Patch202BuildingLimitCountsPhantoms,
 			  F::EnnorathSpellStoreDelay, F::EnnorathSelectAllBuildings,
 			  F::EnnorathReplayControls, F::EnnorathWotr8Players, F::EnnorathChatClipboard },
 			"rebuilt: the defensive stance that keeps a moving unit going (.stancem), the middle click camera reset by time (.camfix), war wagons and "
@@ -119,9 +122,9 @@ const std::vector<ModEngineFeatures::Profile> &ModEngineFeatures::knownBinaries(
 		// .camfix, .hotkeys, .keycmd, .keydef, .optui, .rpchat, .chatmut), plus .wmfeat / .wmkeys. Until their features are rebuilt it turns on what
 		// 1.9.8.5 has, so the mod's package keeps its stance, camera, evacuate, options, map search and chat mute with the new game.dat.
 		{ "f222b925edf2a9553e574ad8445f2841", "Ennorath 1.9.8.7 game.dat",
-			{ F::EnnorathStanceKeepsMoving, F::EnnorathMiddleClickCamera, F::EnnorathEvacuateContainers,
+			{ F::Patch202HoldGroundKeepsMove, F::EnnorathMiddleClickCamera, F::EnnorathEvacuateContainers,
 			  F::EnnorathOptionsPages, F::EnnorathOptionHotkeys, F::EnnorathOnlineDelayFix, F::EnnorathLobbyMapSearch, F::EnnorathChatMute,
-			  F::EnnorathObserverCommandRange, F::EnnorathCommandSet64, F::EnnorathUpgrades5120, F::EnnorathBuildingLimitFix,
+			  F::EnnorathObserverCommandRange, F::EnnorathCommandSet64, F::EnnorathUpgrades5120, F::Patch202BuildingLimitCountsPhantoms,
 			  F::EnnorathSpellStoreDelay, F::EnnorathSelectAllBuildings,
 			  F::EnnorathReplayControls, F::EnnorathWotr8Players, F::EnnorathChatClipboard,
 			  F::EnnorathOptionHotkeys1987, F::EnnorathBuilderFixes, F::EnnorathPortraitUpgrade,
@@ -224,4 +227,17 @@ std::vector<std::string> ModEngineFeatures::stopLines()
 std::vector<std::string> ModEngineFeatures::activeProfiles()
 {
 	return g_profiles;
+}
+
+std::vector<ModEngineFeatures::LeftOutArchive> ModEngineFeatures::leftOutArchives()
+{
+	std::vector<LeftOutArchive> out;
+	for (const Profile &p : knownBinaries())
+	{
+		if (std::find(g_profiles.begin(), g_profiles.end(), std::string(p.what)) != g_profiles.end())
+		{
+			out.insert(out.end(), p.leftOut.begin(), p.leftOut.end());
+		}
+	}
+	return out;
 }

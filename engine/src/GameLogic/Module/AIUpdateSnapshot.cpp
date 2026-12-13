@@ -80,7 +80,10 @@ void AIUpdateInterface::xferAIStateBody(Xfer &x)
 	// version 8 (Local 20): the stop retaliation flag (RW AI + 0x3CC, RW 0x771F97), last, written only by an AI that has it set
 	// version 9 (Local 84): m_guardObject (RW AI + 0x64, RW 0x00664B19) and m_guardTargetTypeNext (RW AI + 0x50, RW 0x0066ECEB), written only when non-default
 	// version 10 (Local 187): m_engagedExpireFrame (RW AI + 0x234, RW 0x665921), written only when non-zero
-	XferVersion v{ 1, (std::uint8_t)(x.isLoading() || m_engagedExpireFrame != 0u ? 10 : (m_guardObject != INVALID_ID || m_guardTargetTypeNext != 4 ? 9 : (m_stopRetaliationArmed ? 8 : (m_portalFaded ? 7 : (m_scriptLock ? 6 : (m_temporaryKeptMachine ? 5 : (m_guardTeam != 0 ? 4 : (m_areaToGuard != -1 || m_attackInfoOverride ? 3 : 2)))))))) };
+	// version 11 (upstream lane APPROACHGIVEUP-1; upstream's version 6): the auto-acquired victim flag (RW AI + 0x3C7, saved by RW 0x667416), written only by
+	// an AI that has it set; version 12 (upstream lane ATTACKMOVE-2; upstream's 7): the attack-move's retry count and retry sleep frame (AIAttackMoveToState
+	// + 0x5C / + 0x58), written only by an AI whose march used a retry. The fork's 6 .. 10 were taken first (upstream merge 2026-12-13)
+	XferVersion v{ 1, (std::uint8_t)(x.isLoading() || attackMoveRetryStateSet() ? 12 : m_victimAutoAcquired ? 11 : (m_engagedExpireFrame != 0u ? 10 : (m_guardObject != INVALID_ID || m_guardTargetTypeNext != 4 ? 9 : (m_stopRetaliationArmed ? 8 : (m_portalFaded ? 7 : (m_scriptLock ? 6 : (m_temporaryKeptMachine ? 5 : (m_guardTeam != 0 ? 4 : (m_areaToGuard != -1 || m_attackInfoOverride ? 3 : 2))))))))) };
 	x.xferVersion(v);
 	const bool loading = x.isLoading();
 	for (std::uint32_t &w : m_luaConditionSnapshot)
@@ -380,6 +383,28 @@ void AIUpdateInterface::xferAIStateBody(Xfer &x)
 	else if (loading)
 	{
 		m_engagedExpireFrame = 0u;
+	}
+	if (v.current >= 11)
+	{
+		x.xferBool(&m_victimAutoAcquired);
+	}
+	else if (loading)
+	{
+		m_victimAutoAcquired = false; // an older snapshot predates the flag (or was written with it clear)
+	}
+	if (v.current >= 12)
+	{
+		x.xferInt(&m_attackMoveRetries);
+		AIXfer::uns(x, m_attackMoveSleepUntil);
+		if (loading)
+		{
+			AIXfer::inRange(m_attackMoveRetries, 0, kAttackMoveRetries, "ai: the attack-move's retries");
+		}
+	}
+	else if (loading)
+	{
+		m_attackMoveRetries = kAttackMoveRetries; // an older snapshot predates the retry tail (or no retry was used)
+		m_attackMoveSleepUntil = 0;
 	}
 }
 

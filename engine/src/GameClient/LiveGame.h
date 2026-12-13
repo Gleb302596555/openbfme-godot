@@ -188,6 +188,9 @@ public:
 	const LoadedMap &map() const { return m_map; }
 	// The existing PATH-1 terrain query source (RW 0x67DAE6 for the water-surface query); client effects use the same read-only source.
 	const TerrainPathfindSource *pathTerrain() const { return m_pathTerrain.get(); }
+	// lane BLOBSHADOW-1 (review): TerrainLogic::getGroundHeight of the map's height map, which no logic frame writes (the terrain logic only reads it):
+	// any thread, without waiting for the logic worker (logic().getGroundHeight holds the logic outside the client window)
+	float mapGroundHeight(float x, float y) const { return m_terrain.getGroundHeight(x, y); }
 	const MapObjectDrawables &classified() const { return m_classified; }
 	// the trees, shrubs and props of the map (not objects)
 	const MapObjectDrawables &clientOnly() const { return m_clientOnly; }

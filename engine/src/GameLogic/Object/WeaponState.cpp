@@ -869,56 +869,33 @@ bool WeaponIsWithinTargetPitch(const WeaponTemplate &t, bool pitchLimited, float
 // =============================================================================================================================
 // FiringTracker
 // =============================================================================================================================
-namespace
-{
-// PORT-225: one bit of the 19-word model condition set the tracker's coolDown / speedUp clear and set.
-void setModelConditionBit(ModelConditionBits &bits, int bit)
-{
-	if (bit >= 0 && bit < (int)(bits.size() * 32))
-	{
-		bits[(size_t)bit >> 5] |= 1u << (bit & 31);
-	}
-}
-}
-
-// RW 0x8E302A FiringTracker::coolDown(forceReset), re-read 2026-11-17 from game.dat 2.01 (md5 daed3668…); DONOR BFME2 0x004DEC88
-// (FiringTrackerXfer.cpp). The non-forced FAST|MEAN arm 0x8E305B sets SLOW ([ebp-0x24]+0xE |= 0x08 at 0x8E3076) and clears MEAN and
-// FAST ([ebp+0x28]+0xE |= 0x30 at 0x8E308B); the else arm 0x8E3091 clears all three (|= 0x38 at 0x8E30A8), zeroes the cool-down frame
-// [this+0x3C] at 0x8E30AC and the last shot position [this+0x48..0x50] at 0x8E30AF..0x8E30B9. Both arms end in one call 0x68D607 at
-// 0x8E30BE (Object::clearAndSetModelConditionFlags, cleared mask pushed first) and then zero the count / victim at 0x8E30CE / 0x8E30D1.
+// RW 0x8E302A coolDown(forceReset) (decomp FiringTrackerXfer.cpp:511): a soft cool down of a sped-up tracker drops to CONTINUOUS_FIRE_SLOW and keeps the
+// cooldown frame; a hard one (or a tracker without MEAN / FAST) clears all three model conditions, the cooldown frame and the last shot position. Both forget
+// the count and the victim. One RW 0x68D607(clear, set) call either way
 void FiringTracker::reset(FiringTrackerHost &host, bool hard)
 {
 	const std::uint32_t bits = (1u << CONDITION_CONTINUOUS_FIRE_MEAN) | (1u << CONDITION_CONTINUOUS_FIRE_FAST);
 	const std::uint32_t mask = host.weaponBonusConditionMask();
-	ModelConditionBits clr{}, set{};
 	if (!hard && (mask & bits) != 0)
 	{
-		// DONOR 0x004DEC88, the `!forceReset && (FAST || MEAN)` arm: straight to zero from wherever it is — CONTINUOUS_FIRE_SLOW is
-		// set, MEAN and FAST are cleared, and the cooldown frame the tracker holds stays where it is.
-		setModelConditionBit(set, MODELCOND_CONTINUOUS_FIRE_SLOW);
-		setModelConditionBit(clr, MODELCOND_CONTINUOUS_FIRE_MEAN);
-		setModelConditionBit(clr, MODELCOND_CONTINUOUS_FIRE_FAST);
-		host.setWeaponBonusConditionMask(mask & ~bits);
+		host.setWeaponBonusConditionMask(mask & ~bits);                   // RW 0x8E307A / 0x8E3084
+		host.clearAndSetFireConditions(FiringTrackerHost::FIRE_CONDITION_MEAN | FiringTrackerHost::FIRE_CONDITION_FAST,
+			FiringTrackerHost::FIRE_CONDITION_SLOW);                       // RW 0x8E3076 / 0x8E308B
 	}
 	else
 	{
-		// DONOR 0x004DEC88, the else arm: all three conditions cleared, the cooldown frame and the last shot position dropped.
-		setModelConditionBit(clr, MODELCOND_CONTINUOUS_FIRE_FAST);
-		setModelConditionBit(clr, MODELCOND_CONTINUOUS_FIRE_MEAN);
-		setModelConditionBit(clr, MODELCOND_CONTINUOUS_FIRE_SLOW);
 		host.setWeaponBonusConditionMask(mask & ~bits);
-		m_coastEnd = 0;
-		m_lastOwnerPosition = Coord3D{};
+		host.clearAndSetFireConditions(FiringTrackerHost::FIRE_CONDITION_SLOW | FiringTrackerHost::FIRE_CONDITION_MEAN | FiringTrackerHost::FIRE_CONDITION_FAST,
+			0u);                                                           // RW 0x8E30A8
+		m_coastEnd = 0;                                                    // RW 0x8E30AC
+		m_lastOwnerPosition = Coord3D{};                                   // RW 0x8E30AF .. 0x8E30B9
 	}
-	host.clearAndSetModelConditions(clr, set); // DONOR 0x004DEC88: one clearAndSet at the end of coolDown
-	m_count = 0;
-	m_victimID = 0;
+	m_count = 0;    // RW 0x8E30CE
+	m_victimID = 0; // RW 0x8E30D1
 }
 
-// RW 0x8E31A4 FiringTracker::speedUp — the start the function map knows (the SEH prologue sits at 0x8E3174, the body that reads the
-// shadow word at 0x8E31A7), re-read 2026-11-17 from game.dat 2.01 (md5 daed3668…).
-// The entry reads the shadow word [owner+0x39C]: bit 3 (0x8) set -> already FAST, nothing changes (0x8E31AD..0x8E31B8); bit 2 (0x4) clear
-// -> the MEAN arm at 0x8E3234; otherwise the MEAN -> FAST transition at 0x8E31C8.
+// RW 0x8E3174 (decomp :475): none -> MEAN (model condition MEAN on, SLOW / FAST off); MEAN -> FAST (the unit voice 0x7DC first, then FAST on, SLOW / MEAN off);
+// FAST stays (RW 0x68D607 with two empty sets)
 void FiringTracker::speedUp(FiringTrackerHost &host)
 {
 	const std::uint32_t mean = 1u << CONDITION_CONTINUOUS_FIRE_MEAN;
@@ -926,34 +903,25 @@ void FiringTracker::speedUp(FiringTrackerHost &host)
 	const std::uint32_t mask = host.weaponBonusConditionMask();
 	if (mask & fast)
 	{
-		// RW 0x8E31AD .. 0x8E31B8: already in CONTINUOUS_FIRE_FAST
 		return;
 	}
-	ModelConditionBits clr{}, set{};
 	if (mask & mean)
 	{
-		// RW 0x8E31C8 .. 0x8E322D: MEAN -> FAST posts 0x7DC (push 0x7DC at 0x8E31FF, call 0x8DEDBB at 0x8E3205), sets FAST
-		// ([ebp-0xB4]+0xE |= 0x20 at 0x8E3211) and clears MEAN and SLOW ([ebp-0x68]+0xE |= 0x18 at 0x8E321F); the shadow word gains FAST
-		// at 0x8E320A and loses MEAN at 0x8E3218. DONOR 0x004DEDD2 (VoiceRapidFire for the owner's drawable).
-		if (const std::uint32_t ownerId = host.ownerObjectID())
-		{
-			AudioApi::postUnitVoice(0x7DC, ownerId);
-		}
-		host.setWeaponBonusConditionMask((mask & ~mean) | fast);
-		setModelConditionBit(set, MODELCOND_CONTINUOUS_FIRE_FAST);
-		setModelConditionBit(clr, MODELCOND_CONTINUOUS_FIRE_MEAN);
-		setModelConditionBit(clr, MODELCOND_CONTINUOUS_FIRE_SLOW);
+		host.postSpeedUpVoice();
+		host.setWeaponBonusConditionMask((mask | fast) & ~mean);
+		host.clearAndSetFireConditions(FiringTrackerHost::FIRE_CONDITION_SLOW | FiringTrackerHost::FIRE_CONDITION_MEAN, FiringTrackerHost::FIRE_CONDITION_FAST);
 	}
 	else
 	{
-		// RW 0x8E3234: neither bit set -> MEAN ([ebp-0xB4]+0xE |= 0x10), FAST and SLOW cleared ([ebp-0x68]+0xE |= 0x28); the shadow
-		// word gains MEAN and loses FAST. DONOR 0x004DEDD2.
-		host.setWeaponBonusConditionMask(mask | mean);
-		setModelConditionBit(set, MODELCOND_CONTINUOUS_FIRE_MEAN);
-		setModelConditionBit(clr, MODELCOND_CONTINUOUS_FIRE_FAST);
-		setModelConditionBit(clr, MODELCOND_CONTINUOUS_FIRE_SLOW);
+		host.setWeaponBonusConditionMask((mask | mean) & ~fast);
+		host.clearAndSetFireConditions(FiringTrackerHost::FIRE_CONDITION_SLOW | FiringTrackerHost::FIRE_CONDITION_FAST, FiringTrackerHost::FIRE_CONDITION_MEAN);
 	}
-	host.clearAndSetModelConditions(clr, set); // RW 0x8E325B (call 0x68D607): one clearAndSet at the end of speedUp
+}
+
+// RW 0x8E2E52
+std::uint32_t FiringTracker::calcTimeToSleep() const
+{
+	return (m_fireSoundEnd == 0 && m_coastEnd == 0 && m_autoReloadDeadline == 0) ? 0x3FFFFFFFu : 1u;
 }
 
 // RW 0x8E2E12
@@ -966,62 +934,69 @@ int FiringTracker::getShotsAtTarget(bool hasVictim, unsigned victimID, const Coo
 	return (m_positionMode == 1 && m_victimPos.x == pos.x && m_victimPos.y == pos.y && m_victimPos.z == pos.z) ? m_count : 0;
 }
 
-// RW 0x8E326D
+// RW 0x8E326D (decomp :316)
 void FiringTracker::shotFired(FiringTrackerHost &host, const Weapon &weapon, unsigned victimID, const Coord3D &victimPos, bool hard)
 {
+	unsigned horde = 0;
+	if (host.victimHordeID(victimID, horde)) // RW 0x8E3280 .. 0x8E32C0
+	{
+		m_auxiliaryID = horde;
+	}
 	const std::uint32_t now = host.currentFrame();
-	m_lastShotFrame = now; // RW 0x8E326D: +0x44 is stamped even on the hard-reset branch
-	m_lastOwnerPosition = host.ownerPosition();
+	m_lastShotFrame = now;                       // RW 0x8E32D2
+	m_lastOwnerPosition = host.ownerPosition();  // RW 0x8E32D5 .. 0x8E32E0
 	if (hard)
 	{
 		m_count = 1;
-		reset(host, true);
+		reset(host, true); // RW 0x8E32E3 .. 0x8E32F1: no wake
 		return;
 	}
-	const bool idShot = victimID != 0;
-	if (idShot)
+	if (victimID == 0)
 	{
-		if (m_positionMode == 0 && m_victimID == victimID)
+		// RW 0x8E32FD .. 0x8E3346 (the caller passes a position for a position shot)
+		if (m_positionMode == 0)
+		{
+			m_count = 1; // a switch to position mode forgets the victim
+			m_victimID = 0;
+		}
+		else if (m_victimPos.x == victimPos.x && m_victimPos.y == victimPos.y && m_victimPos.z == victimPos.z)
 		{
 			++m_count;
 		}
-		else if (m_positionMode == 0)
-		{
-			m_count = now < m_coastEnd ? m_count + 1 : 1;
-		}
 		else
 		{
-			m_count = 1; // mode switch
-		}
-		m_victimID = victimID;
-		m_positionMode = 0;
-	}
-	else
-	{
-		const bool same = m_victimPos.x == victimPos.x && m_victimPos.y == victimPos.y && m_victimPos.z == victimPos.z;
-		if (m_positionMode == 1 && same)
-		{
-			++m_count;
-		}
-		else if (m_positionMode == 1)
-		{
 			m_count = now < m_coastEnd ? m_count + 1 : 1;
-		}
-		else
-		{
-			m_count = 1;
 		}
 		m_victimPos = victimPos;
 		m_positionMode = 1;
 	}
+	else
+	{
+		// RW 0x8E334C .. 0x8E3386
+		if (m_positionMode != 0)
+		{
+			m_count = 1; // a switch to object mode forgets the position
+			m_victimPos = Coord3D{};
+		}
+		else if (m_victimID == victimID)
+		{
+			++m_count;
+		}
+		else
+		{
+			m_count = now < m_coastEnd ? m_count + 1 : 1;
+		}
+		m_victimID = victimID;
+		m_positionMode = 0;
+	}
 	const WeaponTemplate &t = *weapon.getTemplate();
-	if (t.m_autoReloadWhenIdle > 0)
+	if (t.m_autoReloadWhenIdle > 0) // template + 0x104
 	{
 		m_autoReloadDeadline = now + t.m_autoReloadWhenIdle;
 	}
-	m_coastEnd = t.m_continuousFireCoastFrames != 0 ? weapon.whenWeCanFireAgain() + t.m_continuousFireCoastFrames : 0;
-	const int one = t.m_continuousFireOneShotsNeeded;
-	const int two = t.m_continuousFireTwoShotsNeeded;
+	m_coastEnd = t.m_continuousFireCoastFrames != 0 ? weapon.whenWeCanFireAgain() + t.m_continuousFireCoastFrames : 0; // + 0x100, weapon + 0x18
+	const int one = t.m_continuousFireOneShotsNeeded; // + 0xF8
+	const int two = t.m_continuousFireTwoShotsNeeded; // + 0xFC
 	const std::uint32_t mask = host.weaponBonusConditionMask();
 	if (mask & (1u << CONDITION_CONTINUOUS_FIRE_MEAN))
 	{
@@ -1029,7 +1004,7 @@ void FiringTracker::shotFired(FiringTrackerHost &host, const Weapon &weapon, uns
 		{
 			reset(host, false);
 		}
-		if (m_count > two)
+		else if (m_count > two)
 		{
 			speedUp(host);
 		}
@@ -1045,36 +1020,37 @@ void FiringTracker::shotFired(FiringTrackerHost &host, const Weapon &weapon, uns
 	{
 		speedUp(host);
 	}
+	// RW 0x8E3411 .. 0x8E34DD: the FireSound; a looping one (FireSoundLoopTime, + 0xCC) keeps its stop frame here; the sound itself is the audio side's
+	// (ObjectWeapons posts it after this call: AudioApi::postWeaponFireSound, S-712)
+	m_fireSoundEnd = t.m_fireSoundLoopTime != 0 ? now + t.m_fireSoundLoopTime : 0u;
+	host.setWakeFrame(calcTimeToSleep()); // RW 0x8E34E2 .. 0x8E34ED
 }
 
-// DONOR BFME2 0x004DED3B (Code/GameEngine/Source/GameLogic/Object/FiringTrackerXfer.cpp, the unit's retail-matched body; RW 0x8E30DD
-// is this function in game.dat 2.01; its step 1 is `push 1; call 0x8E302A` at 0x8E30FC..0x8E3101). Retail runs four steps in this order: (1) the owner left the last shot position -> a hard
-// coolDown; (2) the forced auto-reload (frame + 0x40), which clears its own frame; (3) the looped fire sound (+ 0x54; the port keeps
-// that state on its audio side, S-712); (4) ONLY while a cooldown frame is pending (+ 0x3C != 0) and the frame is past it -> push the
-// frame LogicFramesPerSecond ahead, coolDown(false), and sleep exactly that many frames. The earlier body ran step 4 without the gate
-// (so a weapon with ContinuousFireCoast = 0, whose + 0x3C stays 0, had its consecutive shot count wiped within a few frames), ran it
-// before the reload, and reported UPDATE_SLEEP_FOREVER unless the reload was pending (so a pending cooldown never woke it, unlike
-// calcTimeToSleep, DONOR 0x004DEAB0: FOREVER only when none of the three frames is pending).
+// RW 0x8E30DD (inside RotWK's merged Ghidra entry RW 0x8E302A; called on the helper's update interface, module + 0x10)
 std::uint32_t FiringTracker::update(FiringTrackerHost &host)
 {
 	const std::uint32_t now = host.currentFrame();
 	const Coord3D pos = host.ownerPosition();
 	if (pos.x != m_lastOwnerPosition.x || pos.y != m_lastOwnerPosition.y || pos.z != m_lastOwnerPosition.z)
 	{
-		reset(host, true); // step 1: the owner moved off the last shot position
+		reset(host, true); // RW 0x8E30F3 .. 0x8E3101: the owner moved
 	}
 	if (m_autoReloadDeadline != 0 && now >= m_autoReloadDeadline)
 	{
-		host.reloadAllWeapons(); // step 2: reloadAllAmmo(false), before the cooldown step
+		host.reloadAllWeapons(); // RW 0x8E310F: RW 0x68B491(0)
 		m_autoReloadDeadline = 0;
 	}
-	if (m_coastEnd != 0 && now > m_coastEnd)
+	if (m_fireSoundEnd != 0 && now >= m_fireSoundEnd)
 	{
-		m_coastEnd = now + COAST_POLL_FRAMES; // step 4: now + LogicFramesPerSecond
-		reset(host, false);
-		return COAST_POLL_FRAMES; // UPDATE_SLEEP(LogicFramesPerSecond)
+		m_fireSoundEnd = 0; // RW 0x8E3121 .. 0x8E313E: the loop's stop (TheAudio vslot 0x6C on + 0x58) is the audio side's (AudioApi, same stop frame)
 	}
-	return (m_autoReloadDeadline != 0 || m_coastEnd != 0) ? 1u : 0x3FFFFFFFu; // calcTimeToSleep (DONOR 0x004DEAB0)
+	if (m_coastEnd != 0 && now > m_coastEnd) // RW 0x8E3146 .. 0x8E314E
+	{
+		m_coastEnd = now + COAST_POLL_FRAMES; // [RW 0xD9F608] = 5
+		reset(host, false);
+		return COAST_POLL_FRAMES;
+	}
+	return calcTimeToSleep();
 }
 
 // =============================================================================================================================
@@ -1202,6 +1178,8 @@ void FiringTracker::crc(StateHasher &h) const
 	h.addFloat(m_lastOwnerPosition.x);
 	h.addFloat(m_lastOwnerPosition.y);
 	h.addFloat(m_lastOwnerPosition.z);
+	h.addU32(m_auxiliaryID);  // lane FIRINGTRACKER-1
+	h.addU32(m_fireSoundEnd);
 }
 
 // ---- lane SAVE-4b: the snapshot (OpenBFME native, S-4190) -----------------------------------------------------------------------
@@ -1255,7 +1233,9 @@ void Weapon::xfer(Xfer &x)
 // retail FiringTracker is a helper module (FiringTrackerHelper, RW 0x8E2EB2); this one is ObjectWeapons' member: native layout, the crc's fields
 void FiringTracker::xfer(Xfer &x)
 {
-	SnapshotXfer::version(x, 1, 1);
+	// version 2 (lane FIRINGTRACKER-1): + 0x38 (the auxiliary id) and + 0x54 (the loop sound's stop frame); a version 1 snapshot leaves both 0
+	XferVersion v{ 1, 2 };
+	x.xferVersion(v);
 	x.xferInt(&m_count);
 	x.xferUnsignedInt(&m_victimID);
 	SnapshotXfer::coord3D(x, m_victimPos);
@@ -1264,4 +1244,14 @@ void FiringTracker::xfer(Xfer &x)
 	x.xferUnsignedInt(&m_autoReloadDeadline);
 	x.xferUnsignedInt(&m_lastShotFrame);
 	SnapshotXfer::coord3D(x, m_lastOwnerPosition);
+	if (v.current >= 2)
+	{
+		x.xferUnsignedInt(&m_auxiliaryID);
+		x.xferUnsignedInt(&m_fireSoundEnd);
+	}
+	else
+	{
+		m_auxiliaryID = 0;
+		m_fireSoundEnd = 0;
+	}
 }

@@ -9,6 +9,7 @@
 #include "GodotDevice/GodotW3DInstancer.h"
 #include "Common/AsciiString.h"
 #include "GodotDevice/GodotW3DMaterial.h"
+#include "GameClient/FXLightCull.h"
 #include "GameClient/ParticleTexture.h"
 #include "GameClient/ParticleDraw.h"
 #include "Libraries/WWVegas/WW3D2/fxshadergen.h"

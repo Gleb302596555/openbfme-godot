@@ -1908,12 +1908,15 @@ void ManTheWallsSpecialPower::manTheWalls()
 		for (size_t i = 0; i < markers.size(); ++i)
 		{
 			const Coord3D &mPos = *markers[i].marker->getPosition();
-			const float dx = mPos.x - hordePos.x;
-			const float dy = mPos.y - hordePos.y;
-			candidates.push_back({ i, dx * dx + dy * dy });
+			// simulation maths: one SSE rounding per operation (SimMath), as the rest of the logic
+			const float dx = SimMath::subf32(mPos.x, hordePos.x);
+			const float dy = SimMath::subf32(mPos.y, hordePos.y);
+			candidates.push_back({ i, SimMath::addf32(SimMath::mulf32(dx, dx), SimMath::mulf32(dy, dy)) });
 		}
+		// a total order: equal distances keep the markers' object list order (INFERENCE: RW 0x8CBB53's container order for a tie was not traced;
+		// the order must not depend on the sort's implementation)
 		std::sort(candidates.begin(), candidates.end(), [](const Candidate &a, const Candidate &b) {
-			return a.distSq < b.distSq;
+			return a.distSq < b.distSq || (a.distSq == b.distSq && a.markerIndex < b.markerIndex);
 		});
 
 		size_t chosenIndex = candidates[0].markerIndex;
@@ -2001,6 +2004,24 @@ void SpecialPowerModule::xfer(Xfer &x)
 	SnapshotXfer::u64(x, m_initiates);
 	SnapshotXfer::u64(x, m_clientNotices);
 	SnapshotXfer::u64(x, m_viewObjects);
+}
+
+// the state of a SpecialPowerModule that was never saved (a block of the unported shell): as the constructor leaves it before any recharge
+void SpecialPowerModule::resetSpecialPowerModule()
+{
+	m_rechargeLength = 0;
+	m_readyFrame = 0;
+	m_pauseCount = 0;
+	m_pauseFrame = 0;
+	m_pausedPercent = 0.0f;
+	m_updateDisabled = false;
+	m_triggers = 0;
+	m_applied = 0;
+	m_unported = 0;
+	m_victims = 0;
+	m_initiates = 0;
+	m_clientNotices = 0;
+	m_viewObjects = 0;
 }
 
 void PlayerHealSpecialPower::xfer(Xfer &x)

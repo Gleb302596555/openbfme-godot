@@ -37,6 +37,7 @@
 #include "GameLogic/ObjectCreationList.h"
 #include "GameLogic/Weapon.h"
 #include "Common/AsciiString.h"
+#include "Common/Audio/AudioRequests.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/AI/AIWorld.h"
 #include "GameLogic/AI/AIStateMachine.h"
@@ -75,6 +76,11 @@ void parseDamageCreation(INI *ini, void *, void *store, const void *)
 	ActiveBodyModuleData::DamageCreation entry;
 	const std::string name = ini->getNextToken();
 	entry.ocl = AsciiStringUtil::compareNoCase(name, "None") == 0 ? std::string() : name;
+	// PORT-45 (community #397): RW 0x8C3F37 -> RW 0x73A368 binds the list now (the store's entry at parse time; none: NULL)
+	if (!entry.ocl.empty() && TheObjectCreationListStore)
+	{
+		entry.bound = TheObjectCreationListStore->findObjectCreationListShared(entry.ocl);
+	}
 	if (const char *t = ini->getNextTokenOrNull())
 	{
 		entry.rock = INI::scanIndexList(t, TheFXTriggerNames);
@@ -514,21 +520,17 @@ void ActiveBody::updateSideStage(BodyDamageType oldState, bool arg)
 		{
 			if (c.stage == m_sideStage)
 			{
-				createDamageOCL(c.ocl);
+				createDamageOCL(c.bound.get());
 			}
 		}
 	}
 }
 
 // RW 0x5F0126(ocl, object, 0, 0): the OCL at the object (the position variant of S-980, as FlammableUpdate / CritterEmitterUpdate create theirs); a NULL OCL
-// ("None", an unknown name: RW 0x73A368's NULL) creates nothing
-void ActiveBody::createDamageOCL(const std::string &name)
+// ("None", a name the store lacked when the row was parsed: RW 0x73A368's NULL) creates nothing. PORT-45: the list is the one bound at parse, no lookup per hit
+void ActiveBody::createDamageOCL(const ObjectCreationList *ocl)
 {
-	if (name.empty() || !TheObjectCreationListStore)
-	{
-		return;
-	}
-	if (const ObjectCreationList *ocl = TheObjectCreationListStore->findObjectCreationList(name))
+	if (ocl)
 	{
 		Object *obj = getObject();
 		ocl->create(obj->logic(), obj, *obj->getPosition());
@@ -738,30 +740,6 @@ void HighlanderBody::attemptDamage(DamageInfo &info)
 	ActiveBody::attemptDamage(info);
 }
 
-namespace
-{
-// lane SOUND-707, RW 0x8C4422 .. 0x8C44C1 (attemptDamage, inside the state-changed branch RW 0x8C438F, after the modules' slot 2 loop): with a drawable
-// (RW 0x70E013) the object's SoundOnDamaged (row 0x2D, RW 0x8C22C0) when the new state is DAMAGED (1, RW 0x8C4439), SoundOnReallyDamaged (row 0x2E,
-// RW 0x8C22D9) when REALLYDAMAGED (2, RW 0x8C4460), nothing for another state; an AudioEventRTS (RW 0x6DA95E) for the object's id (+ 0x74, RW 0x6DA6A7)
-// added through TheAudio's slot 0x64. Any change into those states by a hit plays it (a hit that leaves RUBBLE does not; healing, RW 0x8C3139, never calls it).
-// INFERENCE: the drawable test is taken as true (every retail logic object has a drawable); the row comes from the template, not through the draw
-// module's sound selectors (RW 0x676A8A asks them first; S-701, as SoundMoveStart)
-void playDamageStateSound(const Object &obj, BodyDamageType state)
-{
-	const char *row = state == BODY_DAMAGED ? "SoundOnDamaged" : state == BODY_REALLYDAMAGED ? "SoundOnReallyDamaged" : nullptr;
-	const ThingTemplate *tt = obj.getTemplate();
-	if (!row || !tt)
-	{
-		return;
-	}
-	const std::string sound = UnitSpecificSound::templateSound(*tt, row);
-	if (!sound.empty())
-	{
-		AudioLog::Scope scope(row);
-		AudioApi::playSoundForObject(sound, obj.getID());
-	}
-}
-} // namespace
 
 // RW 0x8C3FA3, in the order of scratch/weapon1/damage.md 2.7
 void ActiveBody::attemptDamage(DamageInfo &info)
@@ -944,7 +922,17 @@ void ActiveBody::attemptDamage(DamageInfo &info)
 		if (m_curDamageState != stateBefore)
 		{
 			notifyDamageStateChange(&info, stateBefore, m_curDamageState);
-			playDamageStateSound(obj, m_curDamageState);
+			// lane OBJSOUND-1 (S-707), RW 0x8C4422 .. 0x8C44C2: in the same block, with the object's drawable (RW 0x70E013; INFERENCE as S-1041: every
+			// logic object has one in the retail game), the new state's sound (damageStateSound) as an AudioEventRTS (RW 0x6DA95E) attached to the object
+			// (setObjectID RW 0x6DA6A7) added to TheAudio (vslot 0x64). attemptHealing (RW 0x8C3131) plays none: these rows have no other caller.
+			// Fire-and-forget client audio; the owner is the object's controlling player as retail's RW 0x6DB566 resolves it for an object event
+			// (the manager's shouldPlayLocally RW 0x4533A9 and its shroud test decide who hears it)
+			const std::string sound = damageStateSound(*static_cast<const ThingTemplate *>(obj.getTemplate()), m_curDamageState);
+			if (!sound.empty())
+			{
+				const Player *owner = obj.getControllingPlayer();
+				AudioApi::playSoundForObject(sound, obj.getID(), owner ? owner->getPlayerIndex() : -1);
+			}
 			// RW 0x8C44C7 .. 0x8C44F6: notify symbiotic partner body vslot +0xA0 with new damage state
 			if (m_symbiotePartnerId != INVALID_ID)
 			{
@@ -1243,7 +1231,7 @@ void ActiveBody::doDamageFX(const DamageInfo &info)
 	{
 		if (c.rock == info.m_input.m_fxTrigger && c.stage == 0)
 		{
-			createDamageOCL(c.ocl);
+			createDamageOCL(c.bound.get());
 		}
 	}
 }
@@ -1297,6 +1285,31 @@ void ActiveBody::setMaxHealth(float newMax, int changeType)
 	{
 		internalChangeHealth(SimMath::subf32(newMax, m_currentHealth));
 	}
+}
+
+// lane OBJSOUND-1 (S-707): RW 0x8C22C0 / 0x8C22D9 read rows 45 / 46 of the drawable's audio table through RW 0x676A8A, which asks the drawable's sound
+// selectors first and then the template (RW 0x645A89). The port reads the template row: no retail template has a selector entry that sets either row
+// (test_object_sounds.cpp counts them), so the answer is the template's for retail data (the selectors are client state, S-701). A sound row's value went
+// through RW 0x73AB45 at parse time: "NoSound" is none, a "+SOUND:" prefix is dropped (RW 0x73AC14)
+std::string ActiveBody::damageStateSound(const ThingTemplate &tt, BodyDamageType state)
+{
+	const char *row = state == BODY_DAMAGED ? "SoundOnDamaged" : state == BODY_REALLYDAMAGED ? "SoundOnReallyDamaged" : nullptr;
+	if (!row)
+	{
+		return std::string();
+	}
+	const FieldValue *f = tt.getFinalOverride()->findField(row);
+	const RawTokens *raw = f ? std::get_if<RawTokens>(f) : nullptr;
+	if (!raw || raw->tokens.empty() || AsciiStringUtil::compareNoCase(raw->tokens.front(), "NoSound") == 0)
+	{
+		return std::string();
+	}
+	const std::string &token = raw->tokens.front();
+	if (token.size() >= 7 && AsciiStringUtil::compareNoCase(token.substr(0, 7), "+SOUND:") == 0)
+	{
+		return token.substr(7);
+	}
+	return token;
 }
 
 // lane FX-4: the loops RW 0x8C4395 (attemptDamage) / RW 0x8C3139 (attemptHealing) run over the object's modules in list order: each module's DAMAGE
@@ -1514,6 +1527,46 @@ void ActiveBody::xfer(Xfer &x)
 void ActiveBody::applyDamageScalar(float scalar)
 {
 	m_damageScalar = SimMath::mulf32(m_damageScalar, scalar);
+}
+
+void ActiveBody::resetActiveBody()
+{
+	m_initialHealth = m_data->m_initialHealth;
+	m_maxHealth = m_data->m_maxHealth;
+	const float inverse = SimMath::divf32(1.0f, m_maxHealth);
+	m_damagedFraction = SimMath::mulf32(m_data->m_maxHealthDamaged, inverse);
+	m_reallyDamagedFraction = SimMath::mulf32(m_data->m_maxHealthReallyDamaged, inverse);
+	m_currentHealth = m_data->m_initialHealth == -1.0f ? m_data->m_maxHealth : m_data->m_initialHealth;
+	m_previousHealth = m_currentHealth;
+	m_reviveReference = m_currentHealth;
+	m_damageScalar = 1.0f;
+	m_indestructible = false;
+	m_curDamageState = BODY_PRISTINE;
+	m_lastDamageFrame = 0xFFFFFFFFu;
+	m_lastDamager = INVALID_ID;
+	m_lastAttackerTaken = false;
+	m_lastDamagerPlayerMask = 0;
+	m_lastDamageType = DAMAGE_UNDEFINED;
+	m_lastDamageFXType = 0;
+	m_damageFXThrottleUntil = 0;
+	m_sideStage = 0;
+	for (int i = 0; i < 4; ++i)
+	{
+		m_sideDamage[i] = 0.0f;
+		m_sideDestroyed[i] = false;
+	}
+	if (m_data->m_useDefaultDamageSettings)
+	{
+		const GameLogicSettings &settings = getObject()->logic().settings();
+		if (m_damagedFraction == 0.0f && settings.bodyThresholdsLoaded)
+		{
+			m_damagedFraction = settings.unitDamagedThreshold;
+		}
+		if (m_reallyDamagedFraction == 0.0f && settings.bodyThresholdsLoaded)
+		{
+			m_reallyDamagedFraction = settings.unitReallyDamagedThreshold;
+		}
+	}
 }
 
 void ImmortalBody::xfer(Xfer &x)

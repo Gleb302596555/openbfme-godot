@@ -64,17 +64,35 @@ struct Port225TrackerHost : FiringTrackerHost
 	void setWeaponBonusConditionMask(std::uint32_t m) override { mask = m; }
 	void reloadAllWeapons() override { ++reloads; }
 	// The owner's model condition bits (Object::clearAndSetModelConditionFlags, RW 0x68D607), recorded the way the object applies
-	// them: the clear words first, then the set words.
+	// them: the clear words first, then the set words. Since the upstream merge of 2026-12-13 the tracker hands them over as
+	// FiringTrackerHost::FIRE_CONDITION_* bits (upstream's FIRINGTRACKER-1 host); this host maps them to model conditions 115 / 116 / 117.
 	std::array<std::uint32_t, 19> conditions{};
 	int conditionCalls = 0;
-	void clearAndSetModelConditions(const ModelConditionBits &clr, const ModelConditionBits &set) override
+	int voices = 0;
+	void clearAndSetFireConditions(unsigned clr, unsigned set) override
 	{
 		++conditionCalls;
-		for (std::size_t w = 0; w < conditions.size(); ++w)
+		static const int kBits[3] = { FiringTracker::MODELCOND_CONTINUOUS_FIRE_SLOW, FiringTracker::MODELCOND_CONTINUOUS_FIRE_MEAN,
+			FiringTracker::MODELCOND_CONTINUOUS_FIRE_FAST };
+		for (int i = 0; i < 3; ++i)
 		{
-			conditions[w] = (conditions[w] & ~clr[w]) | set[w];
+			const std::uint32_t bit = 1u << (kBits[i] & 31);
+			if (clr & (1u << i))
+			{
+				conditions[(std::size_t)kBits[i] >> 5] &= ~bit;
+			}
+		}
+		for (int i = 0; i < 3; ++i)
+		{
+			if (set & (1u << i))
+			{
+				conditions[(std::size_t)kBits[i] >> 5] |= 1u << (kBits[i] & 31);
+			}
 		}
 	}
+	bool victimHordeID(unsigned, unsigned &) override { return false; }
+	void postSpeedUpVoice() override { ++voices; }
+	void setWakeFrame(std::uint32_t) override {}
 	bool conditionSet(int bit) const
 	{
 		return bit >= 0 && bit < 19 * 32 && ((conditions[(std::size_t)bit >> 5] >> (bit & 31)) & 1u) != 0;

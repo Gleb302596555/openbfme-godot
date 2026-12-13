@@ -46,11 +46,13 @@
 #include "GameClient/ClientBehaviorModules.h"
 #include "GameLogic/Module/HeroModules.h"
 #include "GameLogic/Module/SpecialAbilityModules.h"
+#include "GameLogic/Module/SpecialEnemySenseUpdate.h"
 #include "GameLogic/Object/AttributeModifierPool.h"
 #include "GameLogic/Module/ExperienceUpgradeModules.h"
 #include "GameLogic/Module/SquishCollide.h"
 #include "GameLogic/Module/BannerCarrierUpdate.h"
 #include "GameLogic/Module/ExtraModules.h"
+#include "GameLogic/Module/EvacuateDamage.h"
 #include "GameLogic/Module/TransitionDamageFX.h"
 #include "GameLogic/Module/GateModules.h"
 #include "GameLogic/Module/AreaScanModules.h"
@@ -96,6 +98,12 @@
 #include "GameLogic/Module/ProductionQueueHordeContain.h"
 #include "GameLogic/Object/Contain/TransportContainRuntime.h"
 #include "GameLogic/Module/SiegeModules.h"
+#include "GameLogic/Module/DamageFieldUpdate.h"
+#include "GameLogic/Module/DeflectSpecialPower.h"
+#include "GameLogic/Module/GiveUpgradeUpdate.h"
+#include "GameLogic/Module/OCLUpdate.h"
+#include "GameLogic/Module/DetachableRiderUpdate.h"
+#include "GameLogic/Module/SplitHordeSpecialPower.h"
 #include "GameLogic/Module/PickupStuffUpdate.h"
 #include "GameLogic/Module/ThreatFinderUpdate.h" // PORT 17 (issue #73)
 #include "GameLogic/Module/AutoPickUpUpdate.h"
@@ -105,13 +113,18 @@
 #include "GameLogic/Module/DetachableRiderUpdate.h"
 #include "GameLogic/Module/DynamicShroudClearingRangeUpdate.h"
 #include "GameLogic/Module/DelayedLuaEventUpdate.h"
+#include "GameLogic/Module/BoredUpdate.h"
+#include "GameLogic/Module/AimWeaponBehavior.h"
+#include "GameLogic/Module/GiantBirdSlowDeathBehavior.h"
+#include "GameLogic/Module/PoisonedBehavior.h"
+#include "GameLogic/Module/StoreObjectsSpecialPower.h"
+#include "GameLogic/Module/TeleportToCasterSpecialPower.h"
 
 #include <stdexcept>
 
 void LogicModules::registerAll(ModuleFactory &modules)
 {
-	SpawnUnitBehavior::registerClass(modules); // both editions: RW 0x8BC9B0 / BFME2 0x89ECC0 (S-207)
-	// ActiveBody: getModuleName RW 0x008C3A2D, getModuleNameKey RW 0x008C39E8 (DONOR BFME2 0x004BF88D / 0x004BE1F0)
+	SpawnUnitBehavior::registerModule(modules); // the S-207 offer and the update RW 0x8BC9B0: a structure presses its UnitCommand
 	modules.bindTypedData<ActiveBodyModuleData>("ActiveBody", MODULETYPE_BEHAVIOR);
 	modules.bindModuleProc("ActiveBody", MODULETYPE_BEHAVIOR, [](Thing *thing, const ModuleData *data, const ModuleFactory::ModuleTemplate &) -> std::unique_ptr<Module> {
 		const ActiveBodyModuleData *typed = dynamic_cast<const ActiveBodyModuleData *>(data);
@@ -153,15 +166,11 @@ void LogicModules::registerAll(ModuleFactory &modules)
 	FadeAndDieOrnamentUpdate::registerClass(modules); // both editions: RW 0x007A772B / 0x007A7801
 	DeflectSpecialPower::registerClass(modules);   // lane MODGAP-1: the spear carriers' shield wall (inert in Ennorath, S-5601)
 	ReflectDamage::registerClass(modules);         // lane MODGAP-1: the Witch-king's and the Nazgul's thorns
-	EvacuateDamage::registerClass(modules);        // lane MODGAP-1: the towers' garrison runs out (S-5602)
 	FreeLifeBody::registerClass(modules);          // lane MODGAP-1: Glorfindel's free life
 	OneRingPenaltyUpdate::registerClass(modules);  // lane MODGAP-1: the Eye comes for the ring's wearer (S-5604)
 	EntEnragedUpdate::registerClass(modules);      // lane MODGAP-1: the ents' rage (S-5605)
-	SpecialEnemySenseUpdate::registerClass(modules); // both editions: RW 0x89D7E6, BFME2 0x89A037
 	OathbreakersFadeAwayBehavior::registerClass(modules); // both editions: RW 0x8BCC82, BFME2 0x8B8B41
 	OilSpillUpdate::registerClass(modules); // both editions: RW 0x0088F863, BFME2 0x0048C1F7
-	GiantBirdSlowDeathBehavior::registerClass(modules); // lane MODGAP-1: a killed flyer's crash (S-5606)
-	AimWeaponBehavior::registerClass(modules);     // lane MODGAP-1: the aim model conditions (S-5607)
 	HordeTransportContainDamage::registerClass(modules); // lane MODGAP-1: a mumak's riders fall with its health (S-1103)
 	ReplaceSelfUpgrade::registerClass(modules);    // lane FACT-A: the wall segment's gates, towers and hubs
 	AttributeModifierPool::registerClass(modules); // lane XP-1: AttributeModifierPoolUpdate (every object's attribute modifier pool)
@@ -193,6 +202,7 @@ void LogicModules::registerAll(ModuleFactory &modules)
 	ObjectCreationUpgrade::registerClass(modules); // lane FACT-C: the delayed spawn / grant upgrade (spike moats, wall catapults, the Sanctum's readiness)
 	SpawnBehavior::registerClass(modules); // lane MOD-4: the lairs' spawns
 	TransitionDamageFXModule::registerClass(modules); // lane FX-4: the damage state transition effects (S-686)
+	EvacuateDamage::registerModule(modules); // a garrison leaves its building when one weapon hits it (RW 0x8BF12E)
 	SlavedUpdate::registerClass(modules); // lane MOD-4: the spawns' guard
 	RainOfFireUpdate::registerClass(modules); // MODGAP-2: both editions RW 0x8AF739 / BFME2 0x004AC0A8 (S-7092)
 	WallUpgradeUpdate::registerClass(modules); // MODGAP-2: both editions RW 0x8AEBD3 / BFME2 0x4AB4D8
@@ -204,6 +214,9 @@ void LogicModules::registerAll(ModuleFactory &modules)
 	PickupStuffUpdate::registerModule(modules); // lane MODCOMPAT-MOD1: a skirmish AI's hordes walk to the crates near them (S-1422)
 	AutoPickUpUpdate::registerModule(modules); // lane MODCOMPAT-MOD1: the monsters' grab / eat scans and the WAKE_AUTO_PICKUP button (S-7160)
 	BoredUpdate::registerModule(modules); // lane MODCOMPAT-MOD1: an idle troll clubs a troll friend (S-7161)
+	AimWeaponBehavior::registerModule(modules); // the AIM_* model conditions of a unit with an aiming weapon (RW 0x85E30B)
+	SpecialEnemySenseUpdate::registerModule(modules); // SPECIAL_ENEMY_NEAR while an enemy of its filter is near (Sting, RW 0x89D7E6)
+	GiantBirdSlowDeathBehavior::registerModule(modules); // a flyer falls to the ground ahead, beside the buildings (RW 0x86511C)
 	LargeGroupAudioUpdate::registerClass(modules); // lane AUDIO-4: the logic half of the large group battle sounds
 	FlingPassengerSpecialAbilityUpdate::registerClass(modules); // MODGAP-2: release and landing warhead
 	GiveUpgradeUpdate::registerClass(modules); // MODGAP-2: both editions, limitations S-6011
@@ -227,5 +240,5 @@ void LogicModules::registerAll(ModuleFactory &modules)
 	DynamicShroudClearingRangeUpdate::registerClass(modules); // LOCAL-35 (#285): the map ping's growing/shrinking shroud reveal (RW 0x88E6D8 / 0x88E9B0)
 	DelayedLuaEventUpdate::registerClass(modules); // LOCAL-35 (#285): the damage warning's delayed Lua event (RW 0x8AC560 / 0x8AC628)
 	ClientBehaviorModules::registerAll(modules); // lane AUDIO-4: the footsteps (a ClientBehavior: the drawables make it, GameClient/)
-	SiegeModules::registerAll(modules); // lane SIEGE-1: SiegeDockingBehavior, SiegeDeploySpecialPower, StopSpecialPower, SiegeAIUpdate (after the AI classes)
+	SiegeModules::registerAll(modules);
 }

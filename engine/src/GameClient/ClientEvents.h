@@ -84,6 +84,7 @@ struct ClientEvent
 		HOUSE_RECOLOR,   ///< PORT-47: name = first exclusion (or empty), houseColor = controlling player day colour, kind 1 (RW 0x4B873C / 0x4B872C)
 		SET_TINT_STATUS,   ///< LOCAL-97 (RW 0x008862E0): Drawable::setTintStatus(tintStatusBits)
 		CLEAR_TINT_STATUS, ///< LOCAL-97 (RW 0x00670913): Drawable::clearTintStatus(tintStatusBits)
+		DESELECT_LOCAL,   ///< lane POSTERNPLOT-1 (RW 0x85834C): ownerIndex = the object's controlling player at the call (-1: none)
 	};
 	std::string heroUniqueID;
 	std::vector<std::string> heroStatistics;
@@ -91,6 +92,7 @@ struct ClientEvent
 	UnsignedInt frame = 0;   ///< the logic frame that made it (0 during the load)
 	std::uint32_t seq = 0;   ///< call order over the whole game
 	ObjectID object = INVALID_ID;
+	int ownerIndex = -1;     ///< DESELECT_LOCAL: the controlling player's index when the logic made the call
 	const ThingTemplate *tmpl = nullptr;
 	ModelConditionFlags flags;
 	bool hasHouseColor = false;
@@ -196,6 +198,7 @@ public:
 	void flashHeroButton(const std::string &templateName, int frames) override;
 	void objectDied(Object &obj) override;
 	void objectEnslaved(Object &slave, const Object &slaver) override; // P-87, RW 0x6713A8
+	void deselectLocal(Object &obj) override; // lane POSTERNPLOT-1 (RW 0x85834C)
 	// MapObjectLoop's afterCreate for a map object (DrawableManager::applyPlacement): the client part of the placement
 	void placement(Object &obj, const MapObjectDrawable &placement);
 	// lane SAVE-4e: a snapshot load set the object's model conditions without the hooks (Object::xfer): its whole set goes to the drawable

@@ -420,6 +420,12 @@ TEST_CASE("BUILD-3 U17: the Goblins' GoblinCave at QA-1's spot on Tournament MP1
 		}
 		CHECK_MESSAGE(found, tag);
 	}
+	bool faceNoted = false;
+	for (const std::string &line : report.stops)
+	{
+		faceNoted = faceNoted || line.find("face command 0x26") != std::string::npos;
+	}
+	CHECK_FALSE(faceNoted);
 }
 
 TEST_CASE("BUILD-3: every faction's builder builds every structure it offers on Evendim (rises from 1 hit point, never an idle worker while it works)")

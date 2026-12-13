@@ -291,6 +291,11 @@ public:
 	// (RW 0xA3A8AB: a NaN passes), so an object the query would not return is never accepted here and the other way round
 	bool withinRange(DistanceCalculationType type, const Coord3D &center, const Object &obj, float radius) const;
 
+	// lane PORT-37 (issue fork issue 122): RW 0xA3C4E0's per-entry test for one object the caller already holds — radius damage walks the object list itself (S-321) and
+	// needs the distance of table RW 0xDBDAF8 without a query. `radius` is squared under x87 PC24 like the query does (RW 0xA3C4E0), and only "greater" rejects
+	// (RW 0xA3A8AB: a NaN passes), so an object the query would not return is never accepted here and the other way round
+	bool withinRange(DistanceCalculationType type, const Coord3D &center, const Object &obj, float radius) const;
+
 private:
 	double distanceTo(DistanceCalculationType type, const Coord3D &c, const Object &object, const Geometry &geometry, float radiusSqr) const;
 	struct Entry;

@@ -145,6 +145,7 @@
 #include <fstream>
 #include <chrono>
 #include <cmath>
+#include <set>
 
 // the binary's model condition names (GameLogic/BitFlags.h: not included here, its ModelConditionFlags typedef collides with Common/ModelState.h)
 extern const char *const TheModelConditionNames[];
@@ -489,6 +490,9 @@ void GameWorld::_bind_methods()
 	ClassDB::bind_method(D_METHOD("set_effects_lod", "lod"), &GameWorld::set_effects_lod); // lane GLOW-1
 	ClassDB::bind_method(D_METHOD("get_glow_host"), &GameWorld::get_glow_host);
 	ClassDB::bind_static_method("GameWorld", D_METHOD("set_texture_reduction", "reduction"), &GameWorld::set_texture_reduction); // lane OPTS-2
+	ClassDB::bind_static_method("GameWorld", D_METHOD("set_shadow_decals", "decals", "volumes"), &GameWorld::set_shadow_decals); // lane BLOBSHADOW-1
+	ClassDB::bind_method(D_METHOD("get_blob_report"), &GameWorld::get_blob_report);
+	ClassDB::bind_method(D_METHOD("get_decal_shadows"), &GameWorld::get_decal_shadows); // lane DRAWDECAL-1
 	ClassDB::bind_static_method("GameWorld", D_METHOD("get_texture_reduction"), &GameWorld::get_texture_reduction);
 	ClassDB::bind_method(D_METHOD("order_attack", "ids", "target"), &GameWorld::order_attack);
 }
@@ -734,6 +738,12 @@ Dictionary GameWorld::setup(const Ref<RetailFileSystem> &fs)
 	m_treeTopple.reset(); // lane SPELL-3
 		reset_streaks(); // the streak texture factory references the previous archive file system
 		m_fs = fs;
+		if (m_fxPlayer)
+		{
+			// PORT-330 port fix: the FX player (kept across setups) holds the old world's FXList parse services; they go with that world, so
+			// the player and its playback must not keep the pointer when this setup fails before the FX block hands them the new world's
+			m_fxPlayer->setParseServices(nullptr);
+		}
 		m_world.reset(new RetailObjectWorld(*fs->archive_fs()));
 		m_options.reset(new MapObjectOptions());
 		std::string error;
@@ -795,14 +805,12 @@ Dictionary GameWorld::setup(const Ref<RetailFileSystem> &fs)
 				m_fxPlayer->set_name("LiveFX");
 				add_child(m_fxPlayer);
 			}
-			// the FX files are read with the #define table retail's FX load sees (macros a mod defines in an earlier file, Ennorath 1.9.8's Water.ini
-			// #include); a world whose load never reached the FX subsystems is an error, never the GameData macros alone
+			// PORT-330 (S-190): the FXList blocks the FX player parses are checked against the same TheAudio / TheEva tables the world loaded.
+			// Port fix: a world the map cache or the settings dropped above leaves none (the services went with it), never a dangling pointer
+			m_fxPlayer->setParseServices(m_world ? m_world->fxListParseServices() : nullptr);
+			// the FX files are read with the #define table retail's FX load sees (macros a mod defines in an earlier file, e.g. Water.ini #include);
+			// a world whose load never reached the FX subsystems is an error, never the GameData macros alone
 			Dictionary fx;
-			if (m_world)
-			{
-				// PORT-330 (S-190): the FXList blocks the FX player parses are checked against the same TheAudio / TheEva tables the world loaded
-				m_fxPlayer->setParseServices(m_world->fxListParseServices());
-			}
 			if (m_world && m_world->report().macrosBeforeFXTaken)
 			{
 				fx = m_fxPlayer->setupWithMacros(fs, m_world->report().macrosBeforeFX);
@@ -810,6 +818,10 @@ Dictionary GameWorld::setup(const Ref<RetailFileSystem> &fs)
 			else if (m_world)
 			{
 				errors.push_back("FX: the object world's INI load did not reach TheFXParticleSystemManager (no FX macro table)");
+			}
+			else
+			{
+				fx = m_fxPlayer->setup(fs);
 			}
 			m_fxSetupErrors = fx.get("errors", Array());
 			for (int64_t i = 0; i < m_fxSetupErrors.size(); ++i)
@@ -863,6 +875,10 @@ void GameWorld::clear_scene()
 	m_cahCameraOffsetValid = false;
 	restoreClientPool(); // lane PERF-CLIENT: the client job pool has its full size again
 	m_game.reset(); // the objects (and through them the drawables) first
+	m_blobSpecs.clear(); // lane BLOBSHADOW-1 (review): keyed by template, module and state addresses, which the next map's data may reuse
+	m_decalSpecs.clear(); // lane DRAWDECAL-1: the same keys
+	m_decalShadows.clear();
+	m_decalFades.clear();
 	m_clientRuntime.reset();
 	m_treeTopple.reset(); // lane SPELL-3
 	for (uint32_t id = 0; id < m_views.size(); ++id) remove_view(id);
@@ -870,6 +886,10 @@ void GameWorld::clear_scene()
 	m_dynamicModels.clear();
 	m_staticModels.clear();
 	m_buffModels.clear();
+	m_prewarmQueue.clear();
+	m_prewarmCursor = 0;
+	m_prewarmNextMs = 0.0;
+	m_prewarmBuilt = m_prewarmFailed = 0;
 	m_buffInstances.clear(); // lane SPELL-4: the buffs' instances went with the instancer
 	m_trackLayer = ObjectID();
 	m_scorchLayer = ObjectID();
@@ -1601,6 +1621,13 @@ Dictionary GameWorld::load_internal(const LiveGame::Options &loIn, const String 
 		}
 	}
 	timings["static_layer_ms"] = timing::elapsedMs(t0);
+	// lane PERF-4 (owner report 2026-11-10): build the local faction's unit / building / placement-flag / move-hint models now, while the
+	// loading screen covers the map; their meshes, textures and materials are then cached for the first spawn or first placement. Its own
+	// timing is outside static_layer_ms, so the load report's total does not count it twice.
+	prewarm_match_models(*dyn, timings);
+	// S-029 (1): no pivot-fade dither for the first two seconds of a game (the black dither pixels are conspicuous on snowy maps).
+	// Start it after the synchronous prewarm: a slow load must not consume the first played frames' warm-up.
+	begin_fade_warmup();
 
 	t0 = nowMs();
 	refresh_shroud(true);
@@ -1629,6 +1656,8 @@ Dictionary GameWorld::load_internal(const LiveGame::Options &loIn, const String 
 	objects["initial_health_applied"] = (int64_t)r.loop.initialHealthApplied;
 	objects["by_template_top"] = countsToDict(r.loop.byTemplate, 30);
 	objects["owner_fallbacks"] = countsToDict(r.loop.ownerFallbacks);
+	objects["culled_for_mp"] = (int64_t)r.loop.culledForMP;              // MAPCULL-1: objects of an empty multiplayer slot (RW 0x62DF7B)
+	objects["culled_by_template"] = countsToDict(r.loop.culledByTemplate);
 	objects["unported_keys"] = countsToDict(r.loop.unportedKeys);
 	report["objects"] = objects;
 	Dictionary logic;
@@ -1862,11 +1891,6 @@ void GameWorld::remove_view(uint32_t drawableId)
 	W3DInstancer *dyn = instancerOf(m_dynamicId);
 	for (EntryView &e : m_views[drawableId].entries)
 	{
-		if (auto *decal = e.shadowDecalId ? Object::cast_to<Decal>(ObjectDB::get_instance(godot::ObjectID(e.shadowDecalId))) : nullptr)
-		{
-			decal->set_visible(false);
-			decal->queue_free();
-		}
 		if (e.instance >= 0 && dyn)
 		{
 			dyn->remove_instance(e.instance);
@@ -2061,6 +2085,7 @@ void GameWorld::refresh_view(size_t id, W3DInstancer *dyn, const LogicSnapshot *
 	v.occlusionEligible = stealthRec && !fogHidden ? stealthRec->occlusion : 0;
 	const bool fogChanged = fogHidden != v.fogHidden;
 	v.fogHidden = fogHidden;
+	v.fogLook = fogLook; // lane BLOBSHADOW-1
 	const bool flagsChanged = d->getChangeCount() != v.seenChange || fogChanged;
 	RGBColor renderTint{};
 	const bool tinted = d->evaluateRenderTint(presented ? presented->frame : 0u, renderTint);
@@ -2787,6 +2812,10 @@ void GameWorld::refresh_views(double deltaMs)
 		m_occlusionOn = occlusionOn ? 1 : 0;
 		W3D_Set_Occlusion(occlusionOn, m_occlusionColors);
 	}
+	// upstream merge 2026-12-13: the fork draws every decal shadow style itself (Local 14 / Local 19 / PORT-123, ObjectShadow::buildDrawableDecalShadow in the
+	// selection decal grid, owner-checked in game); upstream's BLOBSHADOW-1 / DRAWDECAL-1 layers would draw the same shadows a second time, so they stay off.
+	// update_blob_shadows(); // lane BLOBSHADOW-1: the drawables' SHADOW_DECAL blobs (client only)
+	// update_decal_shadows(deltaMs); // lane DRAWDECAL-1: their alpha / additive decal shadows, for the HUD
 	const double ts = nowMs();
 	refresh_streaks(true);
 	m_lastStreakMs = timing::elapsedMs(ts);
@@ -2805,6 +2834,7 @@ void GameWorld::advance(double delta)
 	{
 		return;
 	}
+	prewarm_wave_tick(); // lane PERF-4: one spare-time model per wave; while paused it has no game frame to disturb
 	if (m_paused)
 	{
 		// the simulation and the animations stand still; the streak ribbons still face the camera of this frame (the camera moves while paused)
@@ -2834,6 +2864,8 @@ void GameWorld::advance(double delta)
 			}
 		}
 		refresh_streaks(false);
+		// update_blob_shadows(); // lane BLOBSHADOW-1 (review): the blob layer covers the camera's ground footprint, and the camera moves while paused
+		// update_decal_shadows(0.0); // lane DRAWDECAL-1 (review): turning the shadows off in the paused game's options applies at once; the fades' clock stands
 		refresh_shroud(false, timing::secondsToMs(delta)); // lane FOGFX-1: a pending fade goes on while paused (retail's is wall clock)
 		m_game->endClientWindow(); // RENDERWAIT-1: no frames are queued while paused
 		return;

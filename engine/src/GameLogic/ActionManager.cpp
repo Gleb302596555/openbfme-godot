@@ -1089,7 +1089,7 @@ bool canRepairObject(const Object *source, const Object *target, CommandSourceTy
 }
 
 bool canDoSpecialPowerAtObject(Object &obj, Object *target, CommandSourceType source, const SpecialPowerTemplate *power, unsigned options,
-                               bool checkSourceRequirements, bool *unported)
+                               bool checkSourceRequirements, bool *unported, bool displayRead)
 {
 	// RW 0x82D925(obj, target, source, power, options, checkSourceRequirements)
 	if (unported)
@@ -1141,7 +1141,8 @@ bool canDoSpecialPowerAtObject(Object &obj, Object *target, CommandSourceType so
 	{
 		return false;
 	}
-	if (checkSourceRequirements && (m->getPercentReady() < 1.0f || !moduleAllows(obj, *m, t, nullptr))) // vslot 8 (fld1; fcomip; ja), vslot 0x48(0)
+	const float ready = displayRead ? m->getPercentReadyForDisplay() : m->getPercentReady(); // vslot 8; the client's read inserts no shared timer
+	if (checkSourceRequirements && (ready < 1.0f || !moduleAllows(obj, *m, t, nullptr))) // (fld1; fcomip; ja), vslot 0x48(0)
 	{
 		return false;
 	}

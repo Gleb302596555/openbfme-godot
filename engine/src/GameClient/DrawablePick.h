@@ -56,6 +56,9 @@ size_t cachedModels();
 // PORT-134: the cache is keyed by a prototype's address and the asset manager's prototypes are evicted by its observer; a test that builds its prototypes on
 // the stack must start from an empty cache (a later prototype may land on a freed one's address).
 void clearModelCache();
+// Lane BLOBSHADOW-2: the model-space bounds (SAGE x, y, z) of the prototype's drawn meshes in the hierarchy's bind pose, from the pick's cached
+// triangles (the highest LOD and the aggregates, hidden meshes skipped). False when it draws no triangle
+bool bindPoseBounds(const RenderObjPrototype &proto, float lo[3], float hi[3]);
 
 // "[S-1200] ...": what this pick does not take from the target (InGameHud::stops)
 const char *stopLine();

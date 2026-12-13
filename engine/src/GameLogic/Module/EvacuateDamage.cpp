@@ -1,19 +1,15 @@
 // OpenBFME. GPL-3.0.
-// See GameLogic/Module/EvacuateDamage.h for the target facts and the addresses.
+// See GameLogic/Module/EvacuateDamage.h for the target facts and what is inference.
 
 #if defined(__GNUC__) || defined(__clang__)
-// Local 169: RW 0x8BD28C (~EvacuateDamageModuleData_8BD28C), RW 0x8BEEBE (EvacuateDamageModuleData deleting dtor), RW 0x8BEEDA (~EvacuateDamageModuleData)
 #pragma GCC diagnostic ignored "-Winvalid-offsetof"
 #endif
 
 #include "GameLogic/Module/EvacuateDamage.h"
-#include "GameLogic/SnapshotXfer.h"
 
 #include "Common/StateHash.h"
 #include "Common/Thing/ModuleFactory.h"
-#include "Common/Thing/ThingTemplate.h"
 #include "Common/Xfer.h"
-#include "GameLogic/AI/AICommandSink.h"
 #include "GameLogic/Combat/CombatNames.h"
 #include "GameLogic/Combat/ObjectWeapons.h"
 #include "GameLogic/Damage.h"
@@ -21,138 +17,122 @@
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Object/Object.h"
 #include "GameLogic/SimMath.h"
+#include "GameLogic/SnapshotXfer.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/WeaponState.h"
 
 #include <cstddef>
 #include <stdexcept>
+#include <vector>
 
 namespace
 {
 typedef EvacuateDamageModuleData Data;
 
-// RW 0x8BEDF8: the weapon template's name, kept only when TheWeaponStore knows it (RW 0x6CC5DF)
-void parseWeaponName(INI *ini, void *, void *store, const void *)
-{
-	const std::string name = ini->getNextToken();
-	if (TheWeaponStore && TheWeaponStore->findWeaponTemplate(name))
-	{
-		*static_cast<std::string *>(store) = name;
-	}
-}
+// stop S-7590: the inferences of EvacuateDamage.h's WHAT IS INFERENCE, noted when the weapon orders a building's occupants out
+const char kStop[] =
+	"[S-7590] EvacuateDamage (RW 0x8BF12E, 0x8BF178 .. 0x8BF1EA) orders the occupants out; WeaponThatCausesEvacuation is kept by name without the weapon store, "
+	"the orders walk a copy of the contained list (retail: the live list) and an occupant without an AI is skipped (retail reads its null AI)";
 
-#define ED_OFF(member) (int)offsetof(Data, member)
-const FieldParse kEvacuateDamageFieldParse[] = { // RW 0xC70A88
-	{ "WeaponThatCausesEvacuation", parseWeaponName, nullptr, ED_OFF(m_weaponName) },
-	{ "DamageTypeToTrack", INI::parseIndexList, TheDamageNames, ED_OFF(m_damageTypeToTrack) },
-	{ "DamageToPanicThreshold", INI::parsePercentToReal, nullptr, ED_OFF(m_panicThreshold) },
-	{ "TrackingTimeSpan", INI::parseDurationUnsignedInt, nullptr, ED_OFF(m_trackingTimeSpan) },
+// RW 0xC70A88
+const FieldParse kFields[] = {
+	{ "WeaponThatCausesEvacuation", INI::parseAsciiString, nullptr, (int)offsetof(Data, m_weaponThatCausesEvacuation) }, // RW 0x8BEDF8
+	{ "DamageTypeToTrack", INI::parseIndexList, TheDamageNames, (int)offsetof(Data, m_damageTypeToTrack) },
+	{ "DamageToPanicThreshold", INI::parsePercentToReal, nullptr, (int)offsetof(Data, m_damageToPanicThreshold) },
+	{ "TrackingTimeSpan", INI::parseDurationUnsignedInt, nullptr, (int)offsetof(Data, m_trackingTimeSpan) },
 	{ nullptr, nullptr, nullptr, 0 }
 };
-#undef ED_OFF
-
-const char *const kStop =
-	"[S-5602] EvacuateDamage (RW 0x8BF12E onDamage, 0x8BF09E tracking, 0x8BF076 panic): the named weapon's hit empties the garrison and the tracked damage is summed as in "
-	"RotWK; NOT ported: the panic's AI command 0x2E (RW 0x881FF3, the attacker as its object, source 2) is not identified in the port, so a garrison that took too much damage "
-	"stays inside (the tracked list is cleared). INFERENCE: ZH's AICMD_PANIC";
 } // namespace
 
 void EvacuateDamageModuleData::buildFieldParse(MultiIniFieldParse &p)
 {
-	p.add(kEvacuateDamageFieldParse);
+	p.add(kFields);
 }
 
-EvacuateDamage::EvacuateDamage(Thing *thing, const EvacuateDamageModuleData *data)
+void EvacuateDamage::registerModule(ModuleFactory &modules)
+{
+	static const char kName[] = "EvacuateDamage";
+	modules.bindTypedData<Data>(kName, MODULETYPE_BEHAVIOR);
+	modules.bindModuleProc(kName, MODULETYPE_BEHAVIOR, [](Thing *thing, const ModuleData *data, const ModuleFactory::ModuleTemplate &) -> std::unique_ptr<Module> {
+		const Data *typed = dynamic_cast<const Data *>(data);
+		if (!typed)
+		{
+			throw std::logic_error(std::string(kName) + ": the module data is not typed");
+		}
+		return std::make_unique<EvacuateDamage>(thing, typed);
+	});
+}
+
+EvacuateDamage::EvacuateDamage(Thing *thing, const Data *data)
 	: BehaviorModule(thing, data)
 	, m_data(data)
 {
 }
 
-const char *EvacuateDamage::stopLine()
-{
-	return kStop;
-}
-
 // RW 0x8BF12E
 void EvacuateDamage::onDamage(const DamageInfo &info)
 {
-	Object *self = getObject();
-	Object *source = self->logic().findObjectByID(info.m_input.m_sourceID);
-	if (!source)
-	{
-		return;
-	}
-	const ObjectWeapons *weapons = source->getWeapons();
+	const Object *source = getObject()->logic().findObjectByID(info.m_input.m_sourceID); // RW 0x8BF147
+	const ObjectWeapons *weapons = source ? source->getWeapons() : nullptr;
 	const Weapon *weapon = weapons ? weapons->currentWeapon() : nullptr; // RW 0x68B58C(0)
-	if (!weapon || !weapon->getTemplate())
+	if (!weapon)
 	{
 		return;
 	}
-	if (m_data->m_weaponName == weapon->getTemplate()->getName()) // RW 0x4065AA == 0
+	if (weapon->getTemplate()->getName() == m_data->m_weaponThatCausesEvacuation) // RW 0x8BF165 .. 0x8BF176
 	{
-		evacuateAll();
-		return;
+		evacuate();
 	}
-	if (m_data->m_damageTypeToTrack == info.m_input.m_damageType)
+	else if (info.m_input.m_damageType == m_data->m_damageTypeToTrack) // RW 0x8BF1EC
 	{
 		trackDamage(info);
 	}
 }
 
-// RW 0x8BF178 .. 0x8BF1E8: every rider of the object's contain leaves it, command source 2
-void EvacuateDamage::evacuateAll()
+void EvacuateDamage::evacuate()
 {
-	Object *self = getObject();
-	ContainModuleInterface *contain = self->getContain();
-	if (!contain)
+	Object *obj = getObject();
+	obj->logic().noteStop(kStop);
+	ContainModuleInterface *contain = obj->getContain();
+	const ContainModuleInterface::ContainedItemsList *list = contain ? contain->getContainedItemsList() : nullptr; // vslot 0x118
+	if (!list)
 	{
 		return;
 	}
-	static const unsigned kHorde = (unsigned)CombatNames::kindOf("HORDE"); // template + 0x115 bit 5
-	std::vector<ObjectID> riders;
-	if (const ContainModuleInterface::ContainedItemsList *items = contain->getContainedItemsList()) // slot 0x118
+	static const int horde = CombatNames::kindOf("HORDE");
+	const std::vector<Object *> riders(list->begin(), list->end());
+	for (Object *rider : riders)
 	{
-		for (Object *o : *items)
-		{
-			riders.push_back(o->getID());
-		}
-	}
-	for (ObjectID id : riders)
-	{
-		Object *rider = self->logic().findObjectByID(id);
-		AIUpdateInterface *ai = rider ? rider->getAIUpdateInterface() : nullptr;
+		AIUpdateInterface *ai = rider->getAIUpdateInterface();
 		if (!ai)
 		{
-			continue; // RW reads the AI unchecked; a rider without one is not a case in the data
+			continue;
 		}
-		if (rider->isKindOf(kHorde))
+		if (rider->isKindOf((unsigned)horde)) // RW 0x8BF1BB
 		{
-			ai->aiHordeExit(self, CMD_FROM_AI); // RW 0x775AFB
+			ai->aiHordeExit(obj, CMD_FROM_AI); // RW 0x8BF1D2
 		}
 		else
 		{
-			ai->aiExit(self, CMD_FROM_AI); // RW 0x7716C1
+			ai->aiExit(obj, CMD_FROM_AI); // RW 0x8BF1DC
 		}
 	}
 }
 
-// RW 0x8BEF0A: the entries above now - TrackingTimeSpan are summed in list order, the others are erased
-float EvacuateDamage::windowedSum()
+// RW 0x8BEF0A
+float EvacuateDamage::trackedDamage()
 {
-	const int now = (int)getObject()->logic().getFrame();
-	const int oldest = now - (int)m_data->m_trackingTimeSpan;
+	const int oldest = (int)(getObject()->logic().getFrame() - m_data->m_trackingTimeSpan);
 	float sum = 0.0f;
-	for (size_t i = 0; i < m_tracked.size();)
+	for (std::list<Hit>::iterator it = m_hits.begin(); it != m_hits.end();)
 	{
-		if (m_tracked[i].frame > oldest)
+		if (it->frame <= oldest) // cmp / jg: signed
 		{
-			sum = SimMath::addf32(m_tracked[i].amount, sum);
-			++i;
+			it = m_hits.erase(it);
+			continue;
 		}
-		else
-		{
-			m_tracked.erase(m_tracked.begin() + (std::ptrdiff_t)i);
-		}
+		sum = SimMath::sseAdd(it->amount, sum);
+		++it;
 	}
 	return sum;
 }
@@ -160,83 +140,55 @@ float EvacuateDamage::windowedSum()
 // RW 0x8BF09E
 void EvacuateDamage::trackDamage(const DamageInfo &info)
 {
-	Object *self = getObject();
-	const BodyModuleInterface *body = self->getBodyModule(); // Object + 0x25C
+	Object *obj = getObject();
+	const BodyModuleInterface *body = obj->getBodyModule(); // Object + 0x25C
 	if (!body)
 	{
 		return;
 	}
-	Entry e;
-	e.amount = info.m_input.m_amount;
-	e.frame = (int)self->logic().getFrame();
-	m_tracked.push_back(e);
-	const float sum = windowedSum();
-	const float threshold = SimMath::mulf32(body->getMaxHealth(), m_data->m_panicThreshold);
-	if (sum < threshold) // fcompi; jb
+	GameLogic &logic = obj->logic();
+	m_hits.push_back(Hit{ info.m_input.m_amount, (int)logic.getFrame() });
+	const float maxHealth = body->getMaxHealth(); // vslot 0x1C
+	const float sum = trackedDamage();
+	if (!(sum >= SimMath::pc24Mul(maxHealth, m_data->m_damageToPanicThreshold))) // RW 0x8BF0FF .. 0x8BF10B: fcompi, jb
 	{
 		return;
 	}
-	if (Object *source = self->logic().findObjectByID(info.m_input.m_sourceID))
-	{
-		panic(*source);
-	}
-}
-
-// RW 0x8BF076; BFME2 0x8BAF2D: slot 0x13C / command 0x2E (RW 0x881FF3 / BFME2 0x87ED64)
-void EvacuateDamage::panic(Object &source)
-{
-	Object *self = getObject();
-	if (!self->getAIUpdateInterface())
+	Object *source = logic.findObjectByID(info.m_input.m_sourceID);
+	AIUpdateInterface *ai = obj->getAIUpdateInterface(); // RW 0x8BF076: Object + 0x260
+	if (!source || !ai)
 	{
 		return;
 	}
-	m_tracked.clear();                    // RW 0x862535 / BFME2 0x63DAA5
-	AICommand cmd;
-	cmd.type = AICMD_PANIC;
-	cmd.source = CMD_FROM_AI;
-	cmd.object = self->getID();
-	cmd.target = source.getID();
-	cmd.frame = self->logic().getFrame();
-	self->logic().aiCommands().issue(*self, cmd);
+	m_hits.clear();
+	ai->aiFleeFromObject(source, CMD_FROM_AI); // RW 0x881FF3
 }
 
 void EvacuateDamage::crc(StateHasher &h) const
 {
 	BehaviorModule::crc(h);
-	h.addU32((std::uint32_t)m_tracked.size());
-	for (const Entry &e : m_tracked)
+	for (const Hit &hit : m_hits)
 	{
-		h.addFloat(e.amount);
-		h.addI32(e.frame);
+		h.addFloat(hit.amount);
+		h.addI32(hit.frame);
 	}
 }
 
-// RW 0x008BEDCC (DONOR BFME2 0x008BAC83; dtor RW 0x008BF011 / RW 0x008BF05A, name RW 0x008BEFC6, getModuleNameKey RW 0x008BEFCC)
+// RW 0x8BEDCC saves the base class only (OpenBFME native snapshot, S-4190: the list too)
+// Version 2 is the port's block. Version 1 is the block an OpenBFME build wrote while the class was an unported shell (UnportedBehaviorModule::xfer: the
+// BehaviorModule block alone): such a module tracked no hits, so it loads with an empty list
 void EvacuateDamage::xfer(Xfer &x)
 {
-	SnapshotXfer::version(x, 1, 1);
+	XferVersion v{ 1, 2 };
+	x.xferVersion(v);
 	xferBehaviorModule(x);
-	std::uint32_t count = (std::uint32_t)m_tracked.size();
-	x.xferUnsignedInt(&count);
-	SnapshotXfer::checkRange((int)count, 0, 100000, "an EvacuateDamage's tracked hits");
-	m_tracked.resize(count);
-	for (Entry &e : m_tracked)
+	if (v.current < 2)
 	{
-		x.xferReal(&e.amount);
-		x.xferInt(&e.frame);
+		m_hits.clear();
+		return;
 	}
-}
-
-void EvacuateDamage::registerClass(ModuleFactory &modules)
-{
-	const char *name = "EvacuateDamage";
-	modules.bindTypedData<Data>(name, MODULETYPE_BEHAVIOR);
-	modules.bindModuleProc(name, MODULETYPE_BEHAVIOR, [name](Thing *thing, const ModuleData *data, const ModuleFactory::ModuleTemplate &) -> std::unique_ptr<Module> {
-		const Data *typed = dynamic_cast<const Data *>(data);
-		if (!typed)
-		{
-			throw std::logic_error(std::string(name) + ": the module data is not typed");
-		}
-		return std::make_unique<EvacuateDamage>(thing, typed);
+	SnapshotXfer::each(x, m_hits, 8, [&x](Hit &hit) {
+		x.xferReal(&hit.amount);
+		x.xferInt(&hit.frame);
 	});
 }

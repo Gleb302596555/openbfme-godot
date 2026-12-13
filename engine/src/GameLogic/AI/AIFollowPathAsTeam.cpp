@@ -283,6 +283,7 @@ StateReturnType AIFollowPathAsTeamState::update()
 			m_attackMachine->setGoalObject(victim->getID());
 			m_attackMachine->setState(AI_ATTACK_OBJECT);
 			a.setLastCommandSource(CMD_FROM_AI); // RW 0x750060
+			a.setVictimAutoAcquired();           // lane APPROACHGIVEUP-1: RW 0x750067, AI + 0x3C7 = 1
 			return STATE_CONTINUE;
 		}
 	}

@@ -31,6 +31,7 @@
 #include "GameLogic/SkirmishAI/SkirmishAIManager.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <stdexcept>
 

@@ -405,7 +405,9 @@ Node3D *MapObjectBuilder::build_objects(const Ref<RetailFileSystem> &fsRef, cons
 			if (playerColored) {
 			 PackedInt64Array colors;colors.push_back((int64_t)playerColor);
 			 model=target->add_model_colored(toGodot(modelName),1,colors);
-			} else model = target->add_model(toGodot(modelName));
+			} else {
+			 model = target->add_model(toGodot(modelName));
+			}
 			cache[key] = model;
 		}
 		else

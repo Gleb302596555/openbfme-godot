@@ -205,6 +205,7 @@ TEST_CASE("LOCAL-135: ModifierListTemplate and AttributeModifierStore accessors"
 	const ModifierListTemplate::UpgradeGrant *ug = store.getUpgrade(idxMulti);
 	REQUIRE(ug != nullptr);
 	CHECK(ug->upgrade != nullptr);
+	CHECK(ug->delayFrames == 5u); // retail's Delay:1000 form, read with the colon separators (RW 0x805154): 1000 ms x 0.005, ceil
 
 	TheUpgradeCenter = prevUpgrades;
 	TheFXListStore = prevFx;

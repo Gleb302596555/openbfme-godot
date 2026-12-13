@@ -533,6 +533,12 @@ void DrawableManager::applyEvents(const std::vector<ClientEvent> &events)
 				d->createSelectionFeedback();
 			}
 			break;
+		case ClientEvent::DESELECT_LOCAL: // lane POSTERNPLOT-1 (RW 0x85834C)
+			if (m_deselectLocalHandler)
+			{
+				m_deselectLocalHandler(ev.object, ev.ownerIndex);
+			}
+			break;
 		}
 	}
 }
@@ -710,6 +716,8 @@ void DrawableManager::updateEvaAnnounces(const LogicSnapshot &snapshot)
 				AudioApi::reportEva(event, eva->usePosition() ? d->getPosition() : nullptr, d->getPosition());
 		}
 	}
+
+	advanceClientFrame(elapsedMs); // LOCAL-25: DrawablePhysics.cpp (client only)
 }
 
 void DrawableManager::syncTransforms(const LogicSnapshot &snapshot, double alpha, bool interpolate)

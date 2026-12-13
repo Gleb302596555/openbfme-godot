@@ -17,6 +17,7 @@
 #include "GameLogic/Object/Object.h"
 #include "GameLogic/System/ShroudManager.h"
 #include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/AI/AIGarrisonStates.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Map/TerrainLogic.h"
 #include "GameLogic/Combat/CombatQueries.h"
@@ -326,8 +327,9 @@ void HudInput::hintSpy(const ClientMessage &m)
 		return;
 	}
 	const Coord3D pos = m.arg(0).location;
-	// RW 0x690E97 (stop S-1920: only its IMMOBILE test is ported; its held / disabled tests RW 0x9325B4, 0x46E918(0x81), 0x44DDEC(0x3B) are not)
-	auto canMove = [](const Object &o) { return !o.isKindOfName("IMMOBILE"); };
+	// Object::isMobile RW 0x690E97 (lane MOVEHINT-3: the whole test, GarrisonRules::isMobile: not IMMOBILE, no DISABLED type but TEMPORARILY_BUSY (8) alone,
+	// not STONED, not a deployed SIEGE_TOWER); a read of the logic's state only
+	auto canMove = [](const Object &o) { return GarrisonRules::isMobile(o); };
 	if (m_ui.getSelectCount() == 1)
 	{
 		const Object *o = m_logic.findObjectByID(m_ui.firstSelected());

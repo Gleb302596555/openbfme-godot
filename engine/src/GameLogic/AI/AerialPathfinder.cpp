@@ -80,8 +80,8 @@ float normalizeAngle(float a)
 	return a;
 }
 
-// RW 0x778072 (KindOf word 0 bit 2): only a mobile object gets the 1.2-radius 3D distance check below;
-// an IMMOBILE structure is tested at every sampled point that the geometry filter lets through.
+// RW 0x778072 (in RW 0x777F9F): the template's KindOf IMMOBILE bit (+ 0x108 bit 2) read inline, not Object::isMobile RW 0x690E97: a stoned or disabled
+// neighbour still counts as mobile here
 bool isMobileForSeparation(const Object &o)
 {
 	static const int kImmobile = ObjectTemplateInfoBuilder::kindOfIndex("IMMOBILE");

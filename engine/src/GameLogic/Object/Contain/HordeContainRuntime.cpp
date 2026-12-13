@@ -6,6 +6,10 @@
 #include "GameLogic/ObjectFilterMatch.h"
 #include "GameLogic/Object/Contain/HordeContainRuntime.h"
 #include "GameLogic/Object/Contain/TransportContainRuntime.h"
+#include "GameLogic/Combat/CombatNames.h"
+#include "GameLogic/Combat/CombatQueries.h"
+#include "GameLogic/ObjectFilterMatch.h"
+
 #include "GameLogic/SnapshotXfer.h"
 #include "GameLogic/Module/HordeAIUpdate.h"
 #include "GameLogic/SimMath.h"
@@ -893,6 +897,12 @@ void HordeContain::splitHorde()
 				for (Object *member : g.list)
 				{
 					contain->addToContain(member); // contain slot 30
+				}
+				// the result horde is made by newObject without onBuildComplete, so createPayload never ran: its members are the adopted ones. Mark it
+				// filled (no InitialPayload of its own is spawned) so the removal of its last member destroys it (removeMember's m_payloadCreated test)
+				if (HordeContain *adopted = dynamic_cast<HordeContain *>(contain->getHordeContainInterface()))
+				{
+					adopted->m_payloadCreated = true;
 				}
 				used = true;
 			}

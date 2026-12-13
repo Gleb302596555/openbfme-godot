@@ -13,6 +13,7 @@
 #include "GameLogic/WeaponState.h"
 #include "GameLogic/AI/AIMove.h"
 #include "GameLogic/AI/AIGarrisonStates.h"
+#include "GameLogic/AI/AIGroup.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Map/TerrainLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
@@ -25,12 +26,21 @@
 #include "GameLogic/Combat/CombatNames.h"
 #include <cmath>
 
+namespace
+{
+// S-7581: noted when AIWanderState reaches the repulsor scan it does not port (RW 0x74BBCA .. 0x74BC06)
+const char *const kStopWanderRepulsor = "[S-7581] AIWanderState: the repulsor scan (AI::findClosestRepulsor RW 0x6FF3A2) and the flee to AIRunAwayPanicState (state 0x28) are not ported; a CAN_BE_REPULSED wanderer keeps wandering";
+// S-7581: noted when AIWanderState fails (no or an absent waypoint, a goal it cannot move to) and the machine takes the registered
+// substitution: retail's failure state 0x28 (AIRunAwayPanicState, RW 0x753E1F) is not ported, the port goes to AI_PANIC 0x14 (AIUpdate.cpp)
+const char *const kStopWanderFailure = "[S-7581] AIWanderState: a failed wander goes to AI_PANIC (0x14) instead of AIRunAwayPanicState (state 0x28, RW 0x753E1F), which is not ported";
+} // namespace
+
 const char *waypointPathStopLine()
 {
 	return "[S-1189] AI waypoint paths (RW 0xC28F90 states 2 .. 5): a team's formation offsets are ported (lane BACKLOG-8: RW 0x94FCBA through RW 0x771E7D "
 		   "and the state's group offset); a team without a formation keeps no offset from its group's centre, the AI group of a skirmish team's arrival test "
 		   "keeps no group id or membership (lane AIDATA-1 ported the test), the SHIP water path (state 0x49) and the mood switch to attack-follow (RW 0x755A35) are not ported (lane WARG-1 ported the attack-follow states 0x22 / 0x23 "
-		   "without the AI crate and AI + 0x3C7); the internal move is the port's AIMoveToState";
+		   "without the AI crate); the internal move is the port's AIMoveToState";
 }
 
 AIFollowWaypointPathState::AIFollowWaypointPathState(AIStateMachine &m, bool asTeam, bool exact)
@@ -191,39 +201,9 @@ bool AIFollowWaypointPathState::skirmishTeamCloseEnough(Team &team)
 	// TheAI->createGroup (RW 0x70042A) filled by Team::getTeamAsAIGroup (RW 0x7A3D3D); INFERENCE (S-1189): the port keeps no AI group list, group ids or an
 	// object's group membership, so the new group is the member list alone
 	const std::vector<Object *> members = ScriptActions::teamAIGroup(team);
-	// AIGroup::getCenter RW 0x76EDA7 (SSE): the members that are not held (Object + 0x1C8 bit 3), mobile (RW 0x690E97) and have an AI; with none of them, every
-	// member that is not held; the sums times 1.0f / count (no member: 1 / 0 and a NaN centre, which fails the compare below)
-	Coord3D center{ 0.0f, 0.0f, 0.0f };
-	int counted = 0;
-	const auto held = [](const Object &o) { return (o.getDisabledMask() & (1u << DISABLED_HELD)) != 0; };
-	for (const Object *o : members)
-	{
-		if (held(*o) || !GarrisonRules::isMobile(*o) || !o->getAIUpdateInterface())
-		{
-			continue;
-		}
-		center.x = SimMath::addf32(center.x, o->getPosition()->x);
-		center.y = SimMath::addf32(o->getPosition()->y, center.y);
-		center.z = SimMath::addf32(o->getPosition()->z, center.z);
-		++counted;
-	}
-	if (counted == 0)
-	{
-		for (const Object *o : members)
-		{
-			if (held(*o))
-			{
-				continue;
-			}
-			center.x = SimMath::addf32(o->getPosition()->x, center.x);
-			center.y = SimMath::addf32(o->getPosition()->y, center.y);
-			center.z = SimMath::addf32(o->getPosition()->z, center.z);
-			++counted;
-		}
-	}
-	const float scale = SimMath::divf32(1.0f, (float)counted);
-	center.x = SimMath::mulf32(scale, center.x);
-	center.y = SimMath::mulf32(scale, center.y);
+	// AIGroup::getCenter RW 0x76EDA7 (AIGroup::centerOf; with no member counted the centre is NaN and fails the compare below)
+	Coord3D center;
+	AIGroup::centerOf(members, center);
 	// the offset to the state's goal position (+ 0x20 / + 0x24: the waypoint plus the group offset, as the internal move holds it), z = 0
 	const Coord3D &goal = m_move->goal();
 	const float dx = SimMath::subf32(center.x, goal.x);
@@ -381,6 +361,7 @@ StateReturnType AIWanderState::onEnter()
 	m_current = m_goalWaypoint;
 	if (m_current < 0)
 	{
+		owner().logic().noteStop(kStopWanderFailure);
 		return STATE_FAILURE;
 	}
 	applyWanderOffset(0x2954, 0x2955);
@@ -388,6 +369,10 @@ StateReturnType AIWanderState::onEnter()
 	m_waitFrames = (int)((std::uint32_t)owner().getID() & 7u) + 10; // RW 0x750C49 .. 0x750C5C
 	const StateReturnType ret = startMove();
 	ai().setPathExtraDistance(calcExtraPathDistance()); // RW 0x750C6F -> 0x6631AE
+	if (ret == STATE_FAILURE)
+	{
+		owner().logic().noteStop(kStopWanderFailure);
+	}
 	return ret;
 }
 
@@ -401,6 +386,7 @@ StateReturnType AIWanderState::update()
 	}
 	if (!m_move)
 	{
+		owner().logic().noteStop(kStopWanderFailure);
 		return STATE_FAILURE;
 	}
 	const StateReturnType moved = m_move->update(); // RW 0x74BBC3
@@ -426,7 +412,12 @@ StateReturnType AIWanderState::update()
 		}
 		applyWanderOffset(0x2987, 0x2988);
 		const StateReturnType r = startMove();
-		return r == STATE_FAILURE ? STATE_FAILURE : STATE_CONTINUE;
+		if (r == STATE_FAILURE)
+		{
+			owner().logic().noteStop(kStopWanderFailure);
+			return STATE_FAILURE;
+		}
+		return STATE_CONTINUE;
 	}
 	return STATE_CONTINUE;
 }
@@ -578,7 +569,8 @@ StateReturnType AIAttackFollowWaypointPathState::update()
 	if (Object *victim = self.getNextMoodTarget(!retarget, false)) // RW 0x755E3F: RW 0x66844A
 	{
 		m_attackMachine->setGoalObject(victim->getID()); // vslot 0x38
-		m_attackMachine->setState(AI_ATTACK_OBJECT);     // 10 (AI + 0x3C7 = 1 is not ported, S-1189)
+		m_attackMachine->setState(AI_ATTACK_OBJECT);     // 10
+		self.setVictimAutoAcquired();                    // lane APPROACHGIVEUP-1: RW 0x755E77, AI + 0x3C7 = 1
 		return STATE_CONTINUE;
 	}
 	if (repath)

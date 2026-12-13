@@ -74,6 +74,7 @@ struct BlockState
 	bool minDistFromEdgeOfMapForBuildSeen = false; // PORT-12: the seen mask already uses all 32 bits
 	bool weaponBonusSeen = false;                  // PORT-114: the same reason
 	bool maxCastleRadiusSeen = false;              // lane BUILDCLEAR-1
+	bool weaponBonusSeen = false;                  // PORT-114: the same reason
 	std::set<std::string> unapplied; ///< "Block.Field" of the fields no row of this lane reads
 };
 
@@ -122,6 +123,23 @@ void parseMaxCastleRadius(INI *ini, void *instance, void *store, const void *)
 {
 	INI::parseReal(ini, instance, store, nullptr);
 	static_cast<BlockState *>(instance)->maxCastleRadiusSeen = true;
+}
+
+// PORT-114 (issue fork issue 298): the GameData row WeaponBonus (RW 0xC004D0, parser RW 0x6CB559 = WeaponBonusSet::parseWeaponBonusSetPtr, GlobalData +0xAD0).
+// RotWK's parser dereferences the pointer the GlobalData constructor already made (BFME2 ctor 0x002369CB stores the object built by 0x00235A21, every
+// entry 1.0) and parses one `<CONDITION> <FIELD> <percent>` entry into it (RW 0x6CA45B). The port's settings have no constructor to hang that allocation
+// on, so the set is made on the first line exactly as WeaponTemplate::parseWeaponBonus does it (RW 0x6CB5AB, the same class): with no line the pointer
+// stays null, which RW's only reader treats as "no global bonus" (it tests the pointer at RW 0x6CA7CF and skips the add), and an empty set would add
+// value - 1.0 = 0.0 to every field anyway (RW 0x6CA434), so the two forms answer alike.
+void parseWeaponBonus(INI *ini, void *instance, void *store, const void *)
+{
+	auto *slot = static_cast<std::shared_ptr<WeaponBonusSet> *>(store);
+	if (!*slot)
+	{
+		*slot = std::make_shared<WeaponBonusSet>();
+	}
+	(*slot)->parseWeaponBonusSet(ini);
+	static_cast<BlockState *>(instance)->weaponBonusSeen = true;
 }
 
 // the line without its ; or // comment

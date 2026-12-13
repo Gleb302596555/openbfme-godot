@@ -46,7 +46,7 @@ TEST_CASE("MODS-3: a known modified game binary turns its profile's features on;
 	CHECK(ModEngineFeatures::has(ModEngineFeature::EdainUnchainedHerobarKindOf));
 	CHECK(ModEngineFeatures::activeProfiles() == std::vector<std::string>{ "Edain Unchained 4.4.3 game.dat" });
 	const std::vector<std::string> ids = ModEngineFeatures::identityFeatures();
-	REQUIRE(ids.size() == (size_t)ModEngineFeature::EnnorathStanceKeepsMoving); // every edain-unchained feature: the enum lists Edain's first
+	REQUIRE(ids.size() == 22); // every edain-unchained.* feature (the patch-202.* ones are Patch 2.02's)
 	CHECK(ids.front() == "mod-engine:edain-unchained.herobar-kindof");
 
 	// Patch 2.02's game binary: known, nothing to re-implement for the simulation (its changes are install checks and frame pacing)
@@ -68,13 +68,13 @@ TEST_CASE("MODS-3: Ennorath 1.9.8.5's game.dat turns on ennorath.stance-keeps-mo
 	Retail guard;
 	std::string error;
 	REQUIRE_MESSAGE(ModEngineFeatures::activate({ "fc32e4c4142b5c607b90972eaf448400" }, &error), error);
-	CHECK(ModEngineFeatures::activeProfiles() == std::vector<std::string>{ "Ennorath 1.9.8.5 game.dat" });
+	CHECK(ModEngineFeatures::activeProfiles() == std::vector<std::string>{ "Ennorath 1.9.8.5 game.dat / Patch 2.02 9.8.6 lotrbfme2ep1.exe" });
 	CHECK(ModEngineFeatures::identityFeatures() ==
-		std::vector<std::string>{ "mod-engine:ennorath.stance-keeps-moving", "mod-engine:ennorath.middle-click-camera", "mod-engine:ennorath.evacuate-containers", "mod-engine:ennorath.options-pages", "mod-engine:ennorath.option-hotkeys", "mod-engine:ennorath.online-delay-fix", "mod-engine:ennorath.lobby-map-search", "mod-engine:ennorath.chat-mute", "mod-engine:ennorath.observer-command-range", "mod-engine:ennorath.commandset-64", "mod-engine:ennorath.upgrades-5120", "mod-engine:ennorath.building-limit-fix", "mod-engine:ennorath.spell-store-delay", "mod-engine:ennorath.select-all-buildings", "mod-engine:ennorath.replay-tabs-chat-pause", "mod-engine:ennorath.wotr-8-players", "mod-engine:ennorath.chat-clipboard" }); // a retail peer is refused
+		std::vector<std::string>{ "mod-engine:patch-202.hold-ground-keeps-move", "mod-engine:ennorath.middle-click-camera", "mod-engine:ennorath.evacuate-containers", "mod-engine:ennorath.options-pages", "mod-engine:ennorath.option-hotkeys", "mod-engine:ennorath.online-delay-fix", "mod-engine:ennorath.lobby-map-search", "mod-engine:ennorath.chat-mute", "mod-engine:ennorath.observer-command-range", "mod-engine:ennorath.commandset-64", "mod-engine:ennorath.upgrades-5120", "mod-engine:patch-202.building-limit-counts-phantoms", "mod-engine:ennorath.spell-store-delay", "mod-engine:ennorath.select-all-buildings", "mod-engine:ennorath.replay-tabs-chat-pause", "mod-engine:ennorath.wotr-8-players", "mod-engine:ennorath.chat-clipboard" }); // a retail peer is refused
 	CHECK_FALSE(ModEngineFeatures::has(ModEngineFeature::EdainUnchainedHerobarKindOf));
 	const std::vector<std::string> lines = ModEngineFeatures::stopLines();
 	REQUIRE(lines.size() == 1);
-	CHECK(lines[0].rfind("S-5304: Ennorath 1.9.8.5 game.dat: rebuilt: ", 0) == 0);
+	CHECK(lines[0].rfind("S-5304: Ennorath 1.9.8.5 game.dat / Patch 2.02 9.8.6 lotrbfme2ep1.exe: rebuilt: ", 0) == 0);
 	CHECK(lines[0].find("the map search in the lobby (.mapfind / .mapsvar)") != std::string::npos);
 	CHECK(lines[0].find("the option hotkeys and mod defaults (.hotkeys / .keydef / .keycmd)") != std::string::npos); // Local 127
 	CHECK(lines[0].find("per-player chat mute on the tribute screen (.chatmut 0xEDB000)") != std::string::npos); // Local 129
@@ -96,6 +96,19 @@ const char kStanceWalker[] =
 	" LocomotorSet\n  Locomotor = WalkerLoco\n  Condition = SET_NORMAL\n  Speed = 55\n End\n"
 	"End\n";
 } // namespace
+
+TEST_CASE("MODS-3: Patch 2.02 9.8.6's game binary (the same md5 as Ennorath 1.9.8.5's game.dat) turns on patch-202.hold-ground-keeps-move and patch-202.building-limit-counts-phantoms")
+{
+	// upstream's Patch 2.02 9.8.6 profile (PR #409 / #423 / #425) and the fork's Ennorath 1.9.8.5 one are one binary: the merge of 2026-12-13 keeps one entry,
+	// which keeps the settings menu archive (the fork rebuilds .optui / .optfix) and turns on the two shared features under upstream's names
+	Retail guard;
+	std::string error;
+	REQUIRE_MESSAGE(ModEngineFeatures::activate({ "fc32e4c4142b5c607b90972eaf448400" }, &error), error);
+	CHECK(ModEngineFeatures::activeProfiles() == std::vector<std::string>{ "Ennorath 1.9.8.5 game.dat / Patch 2.02 9.8.6 lotrbfme2ep1.exe" });
+	CHECK(ModEngineFeatures::has(ModEngineFeature::Patch202HoldGroundKeepsMove));
+	CHECK(ModEngineFeatures::has(ModEngineFeature::Patch202BuildingLimitCountsPhantoms));
+	CHECK(ModEngineFeatures::leftOutArchives().empty());
+}
 
 TEST_CASE("MODS-3: Ennorath 1.9.8.7's game.dat turns on the 1.9.8.5 features plus the 1.9.8.6 / 1.9.8.7 edits, and its S-5304 line names them")
 {

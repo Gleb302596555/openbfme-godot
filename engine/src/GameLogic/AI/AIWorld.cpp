@@ -3,6 +3,7 @@
 // AI singleton lifecycle & update counterparts: AI::AI RW 0x700264, AI::reset RW 0x700319,
 // ~AI RW 0x700396, AI deleting dtor RW 0x700498, AI::update RW 0x6FEC63.
 
+#include "GameLogic/AI/AIGarrisonStates.h"
 #include "GameLogic/AI/AIWorld.h"
 #include "GameLogic/Object/ObjectGeometry.h"
 #include "GameLogic/Module/PortalModules.h"
@@ -517,7 +518,7 @@ bool ObjectPathfindAdapter::isClearGoalFiringLineOfSightTerrain(const Coord3D &g
 
 bool ObjectPathfindAdapter::isMobile() const
 {
-	return !isKindOf(PK_IMMOBILE);
+	return GarrisonRules::isMobile(*m_object); // RW 0x936B7D: RW 0x690E97 at 0x936C3E
 }
 
 const PathfindWallGeometry *ObjectPathfindAdapter::getWallGeometry() const

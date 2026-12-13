@@ -213,6 +213,10 @@ public:
 	// P-87, RW 0x8A519B .. 0x8A51AE -> RW 0x6713A8: SlavedUpdate::onEnslave hands the slave's drawable its slaver; a slave with
 	// UseSlaverAsControlForEvaObjectSightedEvents takes the slaver drawable's two Eva sighting flags (+ 0x445, + 0x446)
 	virtual void objectEnslaved(Object &slave, const Object &slaver) { (void)slave; (void)slaver; }
+	// lane POSTERNPLOT-1, RW 0x85834C .. 0x858389 (FoundationAIUpdate slot 2 on a WALL_UPGRADE foundation): when the object's controlling player is the local
+	// player, the client appends MSG_REMOVE_FROM_SELECTED_GROUP (0x3ED) with its id and deselects its drawable (TheInGameUI vslot 0x10C). Appended at the
+	// end of the interface (see setDrawableOpacity)
+	virtual void deselectLocal(Object &obj) { (void)obj; }
 };
 
 class StateHasher;
@@ -382,9 +386,9 @@ struct GameLogicSettings
 	bool builderFadeLoaded = false;
 	unsigned builderFadeOutFrames = 0;
 	unsigned builderFadeInFrames = 0;
-	// RW GlobalData +0xA88, parseUnsignedInt (seconds).
+	// RotWK GlobalData +0xA88, parseUnsignedInt (seconds); the constructor at RW 0x642F8D sets 10.
 	bool repairDamageDelayLoaded = false;
-	unsigned timeAfterDamageUntilRepairAllowed = 0;
+	unsigned timeAfterDamageUntilRepairAllowed = 10;
 	// lane FACT-A (GameData SellPercentage, RW GlobalData + 0xB94): a sold structure's refund share (BuildAssistant::update RW 0x79468B); GlobalData ctor defaults it to 1.0f (RW 0x006429AD -> 0x643160 / 0x643222)
 	bool sellPercentageLoaded = false;
 	float sellPercentage = 1.0f;
@@ -791,11 +795,8 @@ public:
 	bool getShowBehindBuildingMarkers() const { return m_showBehindBuildingMarkers; }
 	// PORT-301: TheGameLogic + 0x9F, the hero-experience-sharing switch: the GameLogic constructor sets it to 1 (RW 0x62D299: mov byte ptr [esi + 0x9F], 1), script
 	// action 538 SET_HERO_EXPERIENCE_SHARING writes it (RW 0x7CDF99 -> RW 0x7BD3D1: the parameter's int (+ 8) != 0), and ShareExperienceBehavior::share reads it
-	// (RW 0x883428: cmp byte ptr [eax + 0x9F], 0) to skip a HERO candidate when it is clear. GameLogic's init / reset / startNewGame leave the byte alone (their
-	// default stores RW 0x62D1CB .. 0x62D1E0 / RW 0x62D3CF .. 0x62D3E4 / RW 0x62A22F .. 0x62A23D write + 0x98 .. + 0x9B only), so it survives between
-	// games. Not hashed and not saved: the GameLogic + 0x9F accesses are RW 0x62D299 the constructor, RW 0x7BB038 the member setter, RW 0x7BD3DB the script
-	// writer, RW 0x883054 the member getter and RW 0x883428 the reader (every other .text + 0x9F displacement is foreign or non-code: RW 0x5F079D a data-table
-	// byte, RW 0x5F1563 a Player byte, RW 0x630146 another class's constructor), and GameLogic's xfer (RW 0x630D6F .. 0x630D78) reads none of them
+	// (RW 0x883428: cmp byte ptr [eax + 0x9F], 0) to skip a HERO candidate when it is clear. Saved in obfme:GameLogic v7 (the fork's numbering; upstream v6) (when off; older saves default true)
+	// and included in the native state hash when off (SAVES.md §6).
 	void setHeroExperienceSharing(bool on) { m_heroExperienceSharing = on; }
 	bool getHeroExperienceSharing() const { return m_heroExperienceSharing; }
 	// LOCAL-94 (issue #720): TheGameLogic + 0x9A (OPTIONS_SET_DRAWICON_UI_MODE, action 300, RW 0x7CE222 -> RW 0x7BD55C, DONOR BFME2 0x003BCA7B;

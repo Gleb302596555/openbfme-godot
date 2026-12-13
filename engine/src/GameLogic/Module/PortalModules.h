@@ -54,10 +54,10 @@
 // The mover's side of a type 7 waypoint: the path is dropped and the unit idles (RW 0x662A0E, AIMove.cpp); the pathfinder's: the waypoint refuses a unit
 // without an AI or inside a move-away search (RW 0x68230B, AIPathfindPortals.cpp).
 // INFERENCE / NOT PORTED (stops S-4853 .. S-4855, docs/STOPS.md): the order of the map placement broadcast (RW 0x62DCE4 sorts the objects: the creation order
-// here); the drawable's WallBoundsMesh change (no retail DynamicPortalBehaviour sets WallBoundsMesh: reported); the FoundationAIUpdate slot 2 call
-// (RW 0x8582DE's statuses and drawable calls are not ported: reported); a WayPoint index without its bone (retail reads an uninitialised slot: the port reports
-// and refuses it); more than six WayPoint entries (retail writes past its six slots: the port reports and refuses it). Saves are covered by xfer/crc and
-// test_walls_snapshot.cpp (deployed ladder snapshot load, waypoint/module state and following 100 hashes); the exact retail loadPostProcess sequencing is not claimed.
+// here); saves (loadPostProcess, TheGameLogic + 0x6E); the drawable's WallBoundsMesh change (no retail DynamicPortalBehaviour sets WallBoundsMesh: reported);
+// the FoundationAIUpdate slot 2 call runs (lane POSTERNPLOT-1, Construction::setFoundationOccupant) but an object without a CastleMemberBehavior, or a
+// castle, keeps no occupant (S-952's home of it; no retail object: reported); a WayPoint index without its bone (retail reads an
+// uninitialised slot: reported, nothing is made); more than six WayPoint entries (retail writes past its six slots: reported, nothing is made).
 // Local 171: RW 0x64B22E (FakePathfindPortalBehaviour newData), RW 0x64B1F6 (FakePathfindPortalBehaviour newInstance), RW 0x64B164 (DynamicPortalBehaviour newInstance), RW 0x64B19C (DynamicPortalBehaviour newData)
 
 #pragma once

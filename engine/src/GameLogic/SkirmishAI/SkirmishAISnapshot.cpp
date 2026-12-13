@@ -512,6 +512,8 @@ void SkirmishAIManager::xferState(Xfer &x, bool hooksInstalled)
 	// a game that never asked for an enemy keeps version 5's bytes
 	// version 7 (lane RAI-SMALL): the groups' task vectors (RW 0x8EDB2C), written only when some group holds a task. Retail's group task list is never
 	// filled by the AI code, so a live game keeps version 5 or 6; a version 5 / 6 snapshot has no tasks
+	// version 9 (lane PORT-39): each AI's gatherer bookkeeping (AIPlayer + 0x46 / + 0x78 / + 0x7C), written once some AI has a SideInfo count; an older
+	// snapshot loads with none (no gatherers wanted, no count yet)
 	bool armyBreaker = x.isLoading();
 	bool enemyCache = x.isLoading();
 	bool hasTasks = x.isLoading();
@@ -581,7 +583,7 @@ void SkirmishAIManager::xferState(Xfer &x, bool hooksInstalled)
 		x.xferInt(&t.first);
 		AIXfer::uns(x, t.second);
 	}
-	// version 10 (lane PORT-196): the ARMY_BREAKER taken-player timer list (RW 0xDEC168 / 0xDEC16C), one 8-byte { player index, free-again frame } entry
+	// version 8 (lane PORT-196): the ARMY_BREAKER taken-player timer list (RW 0xDEC168 / 0xDEC16C), one 8-byte { player index, free-again frame } entry
 	// per casting player (RW 0x9E9222). The delay bounds are RW's constants (RW 0xBCA418 / 0xBCA42F), not state.
 	if (v.current >= 10)
 	{

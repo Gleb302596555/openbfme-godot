@@ -14,62 +14,10 @@
 
 namespace
 {
-const char kSpawnIni[] =
-    "Object TestSpawnObj\n"
-    "  KindOf = STRUCTURE\n"
-    "  Body = ActiveBody BodyTag\n"
-    "    MaxHealth = 1000\n"
-    "  End\n"
-    "  Behavior = SpawnUnitBehavior ModuleTag_Spawn\n"
-    "    UnitName = TestSpawnedUnit\n"
-    "    SpawnOnce = Yes\n"
-    "  End\n"
-    "End\n"
-    "Object TestSpawnedUnit\n"
-    "  KindOf = INFANTRY\n"
-    "  Body = ActiveBody BodyTag\n"
-    "    MaxHealth = 100\n"
-    "  End\n"
-    "End\n";
 } // namespace
 
-TEST_CASE("modgap2 spawn: SpawnUnitBehavior ModuleData and update gates (both editions: RW 0x8BC9B0 / BFME2 0x89ECC0)")
-{
-	for (GameEdition edition : { GameEdition::RotWK201, GameEdition::BFME2_106 })
-	{
-		CAPTURE(gameEditionName(edition));
-		combattest::CombatWorld w(kSpawnIni);
-		w.logic->setEdition(edition);
-
-		Object *obj = w.unit("TestSpawnObj", 'A', 50.0f, 50.0f);
-		REQUIRE(obj != nullptr);
-
-		auto *spawn = dynamic_cast<SpawnUnitBehavior *>(obj->findModule("SpawnUnitBehavior"));
-		REQUIRE(spawn != nullptr);
-		CHECK(spawn->getUnitName() == "TestSpawnedUnit");
-		CHECK(spawn->spawned() == true);
-
-		// While under construction, does not spawn
-		obj->setStatus(OBJECT_STATUS_UNDER_CONSTRUCTION, true);
-		CHECK(spawn->update() == UPDATE_SLEEP_NONE);
-		CHECK(spawn->spawned() == true);
-		obj->setStatus(OBJECT_STATUS_UNDER_CONSTRUCTION, false);
-
-		// xfer roundtrip
-		XferSave save;
-		spawn->xfer(save);
-		CHECK_FALSE(save.data().empty());
-
-		XferLoad load(save.data().data(), save.data().size());
-		spawn->xfer(load);
-		CHECK(spawn->spawned() == true);
-
-		StateHasher h1, h2;
-		spawn->crc(h1);
-		spawn->crc(h2);
-		CHECK(h1.value() == h2.value());
-	}
-}
+// The SpawnUnitBehavior case of this file left with the fork's port at the upstream merge of 2026-12-13: upstream's port of the class
+// (its update RW 0x8BC9B0 with the five-frame sleep) replaced it, and test_spawn_unit_behavior.cpp covers its gates, SpawnOnce and snapshot.
 
 TEST_CASE("modgap2 eva: EvaAnnounceClientCreate first-sight and state xfer (both editions: RW 0x8CDED6 / BFME2 0x4C9A51)")
 {

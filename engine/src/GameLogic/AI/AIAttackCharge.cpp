@@ -158,7 +158,6 @@ StateReturnType AIChargeTargetState::onEnter()
 		return STATE_FAILURE;
 	}
 	m_goal = *victim->getPosition();
-	m_setBeforeCharge = a.curLocomotorSet(); // fork issue 395 Q3: the set the strike's LOCOMOTORSET_PANIC (RW 0x7519FE) displaces
 	ObjectWeapons::setObjectWeaponLock(obj, PRIMARY_WEAPON, LOCKED_TEMPORARILY); // RW 0x69121A(0, 1)
 	// RW 0x754969 .. 0x7549A8: { owner->getDrawable() } -> RW 0x8DEDBB(list, 0x7EA, 0) (VoiceStartCharging; the port's voice request, as AIEmotionStates.cpp)
 	AudioApi::postUnitVoice(kVoiceStartCharging, obj.getID());
@@ -237,7 +236,6 @@ void AIChargeTargetState::crc(StateHasher &h) const
 	h.addFloat(m_goal.z);
 	h.addBool(m_done);
 	h.addI32(m_count);
-	h.addI32(m_setBeforeCharge);
 	h.addBool(m_move != nullptr);
 	if (m_move)
 	{

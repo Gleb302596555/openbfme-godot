@@ -11,6 +11,7 @@
 
 #include "Common/StateHash.h"
 #include "Common/Thing/ModuleFactory.h"
+#include "Common/Thing/ThingTemplate.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Map/TerrainLogic.h"
 #include "GameLogic/Object/Object.h"
@@ -19,6 +20,7 @@
 
 #include <cstddef>
 #include <stdexcept>
+#include <string>
 
 namespace
 {
@@ -99,16 +101,29 @@ UpdateSleepTime OCLUpdate::update()
 	}
 	schedule();
 	Coord3D where = *obj->getPosition();
-	if (m_data->m_createAtEdge && logic.terrain())
+	const std::string owner = obj->getTemplate() ? obj->getTemplate()->getName() : std::string("?");
+	if (m_data->m_createAtEdge)
 	{
-		// RW 0x89EC81: TerrainLogic::findClosestEdgePoint (RW 0x67D949, vslot 0x34)
-		where = logic.terrain()->findClosestEdgePoint(where);
+		if (const TerrainLogic *terrain = logic.terrain())
+		{
+			// RW 0x89EC81: TerrainLogic::findClosestEdgePoint (RW 0x67D949, vslot 0x34)
+			where = terrain->findClosestEdgePoint(where);
+		}
+		else
+		{
+			logic.reportError("OCLUpdate of " + owner + ": CreateAtEdge without a terrain: the list is made at the object");
+		}
 	}
 	const Coord3D secondary = *obj->getPosition();
 	const ObjectCreationList *ocl = TheObjectCreationListStore && !m_data->m_ocl.empty() ? TheObjectCreationListStore->findObjectCreationList(m_data->m_ocl) : nullptr;
 	if (ocl)
 	{
 		ocl->create(logic, obj, where, &secondary, 0); // RW 0x89ECBA (RW 0x5F00CA)
+	}
+	else if (!m_data->m_ocl.empty())
+	{
+		// RW 0x73A368 stores NULL for an unknown name and the create does nothing; reported, never silent
+		logic.reportError("OCLUpdate of " + owner + ": the ObjectCreationList '" + m_data->m_ocl + "' is not defined: nothing is made");
 	}
 	if (m_data->m_amount > 0)
 	{

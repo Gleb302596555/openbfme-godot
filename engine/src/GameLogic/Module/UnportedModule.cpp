@@ -4,7 +4,6 @@
 #include "GameLogic/Module/UnportedModule.h"
 #include "Common/Thing/RawModuleData.h"
 
-#include <stdexcept>
 #include "GameLogic/SnapshotXfer.h"
 
 UnportedUpdateModule::UnportedUpdateModule(Thing *thing, const ModuleData *data, int interfaceMask)
@@ -23,6 +22,7 @@ UpdateSleepTime UnportedUpdateModule::update()
 
 std::unique_ptr<Module> makeUnportedModule(Thing *thing, const ModuleData *data, const std::string &className, ModuleType type, int interfaceMask)
 {
+	(void)className;
 	if (type == MODULETYPE_BEHAVIOR)
 	{
 		if (interfaceMask & MODULEINTERFACE_UPDATE)

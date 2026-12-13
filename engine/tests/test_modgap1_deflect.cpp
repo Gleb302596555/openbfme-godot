@@ -202,3 +202,4 @@ TEST_CASE("modgap1 DeflectSpecialPower: the stop line names S-5601")
 	CHECK(line.compare(0, 8, "[S-5601]") == 0);
 	CHECK(line.find("NO_COLLIDE") != std::string::npos);
 }
+

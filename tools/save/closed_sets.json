@@ -366,5 +366,20 @@
  "GameLogic/System/ShroudManagerSnapshot.cpp::ShroudManager::xferState::x#1": "open: a cell coordinate of the look centre (the reveal clips to the grid, ShroudManager RW 0xB4EB70)",
  "GameLogic/System/ShroudManagerSnapshot.cpp::ShroudManager::xferState::y#1": "open: a cell coordinate of the look centre (clipped)",
  "GameLogic/System/ShroudManagerSnapshot.cpp::xferU64::w#1": "open: a statistic counter",
- "GameLogic/System/TaintManager.cpp::TaintManager::xfer::zero#1": "open: retail's grid checksum word (RW 0xAD50B0): written as 0, a load reads and ignores it as retail does"
+ "GameLogic/System/TaintManager.cpp::TaintManager::xfer::zero#1": "open: retail's grid checksum word (RW 0xAD50B0): written as 0, a load reads and ignores it as retail does",
+ "GameLogic/AI/AIStateMachineSnapshot.cpp::AIIdleState::xfer::m_stancesCountdown#1": "open: a countdown of idle updates (5 at every entry, RW 0x7489B6; reset to 5 at 0, RW 0x755405)",
+ "GameLogic/Module/AimWeaponBehavior.cpp::AimWeaponBehavior::xfer::shellCalls#1": "open: a version 1 save's UnportedUpdateModule call count, read and dropped (a diagnostic counter, any value)",
+ "GameLogic/Module/DamageFieldUpdate.cpp::DamageFieldUpdate::xfer::legacyCalls#1": "open: the version 1 shell's update counter (UnportedUpdateModule::m_calls), any value; read and dropped (the field restarts empty)",
+ "GameLogic/Module/DeflectSpecialPower.cpp::DeflectSpecialPower::xfer::legacyCalls#1": "open: the version 1 shell's update counter (UnportedUpdateModule::m_calls), any value; read and dropped (the shield restarts idle)",
+ "GameLogic/Module/EvacuateDamage.cpp::EvacuateDamage::xfer::frame#1": "open: a frame (the tracked hit's frame, compared with the current frame only)",
+ "GameLogic/Module/FadeAndDieOrnamentUpdate.cpp::FadeAndDieOrnamentUpdate::xfer::elapsedFrames#1": "open: the envelope's frame count within its current state, any value (each state compares it to its own duration and restarts it at 0)",
+ "GameLogic/Module/FadeAndDieOrnamentUpdate.cpp::FadeAndDieOrnamentUpdate::xfer::m_parentId#1": "open: the followed parent's object id (RW 0x007A7796 + 0x20); an id no live object has is looked up as no parent (getParentObject), the ornament then stops following",
+ "GameLogic/Module/GiantBirdSlowDeathBehavior.cpp::GiantBirdSlowDeathBehavior::xfer::shellCalls#1": "open: a version 1 save's UnportedUpdateModule call count, read and dropped (a diagnostic counter, any value)",
+ "GameLogic/Module/HeroAbilityModules.cpp::ShareExperienceBehavior::xfer::shares#1": "open: the port's version 1 share counter, read and dropped (#351, version 2 writes none)",
+ "GameLogic/Module/SpecialEnemySenseUpdate.cpp::SpecialEnemySenseUpdate::xfer::shellCalls#1": "open: a version 1 save's UnportedUpdateModule call count, read and dropped (a diagnostic counter, any value)",
+ "GameLogic/Module/StructureToppleUpdate.cpp::ToppleUpdate::xfer::m_numAngleDeltaX#1": "open: step count of initial topple angle deltas (RW 0x008ABDBD)",
+ "GameLogic/Object/WeaponState.cpp::FiringTracker::xfer::m_auxiliaryID#1": "open: the last HORDE_MEMBER victim's horde id (RW + 0x38), recorded and saved only; no reader compares or looks it up",
+ "GameLogic/ScriptEngine/ScriptEngineXfer.cpp::ScriptEngine::xfer::k#3": "open: lowercase EVA event name CRC key for m_lastEvaEventPositions (Condition 187, save side)",
+ "GameLogic/ScriptEngine/ScriptEngineXfer.cpp::ScriptEngine::xfer::k#4": "open: lowercase EVA event name CRC key for m_lastEvaEventPositions (Condition 187, load side; duplicate keys rejected)",
+ "GameLogic/System/TaintManager.cpp::TaintManager::xfer::checksum#1": "open: retail's grid checksum word (RW 0xAD50B0): written as 0, a load reads and ignores it as retail does"
 }

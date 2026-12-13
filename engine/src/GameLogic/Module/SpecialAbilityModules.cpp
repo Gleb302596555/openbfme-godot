@@ -21,6 +21,7 @@
 #include "GameLogic/Object/Contain/HordeContainRuntime.h"
 #include "GameLogic/Object/Contain/OpenContainRuntime.h"
 
+#include "Common/Audio/AudioRequests.h"
 #include "Common/GameCommon.h"
 #include "Common/ModEngineFeatures.h"
 #include "GameLogic/ExperienceWorld.h"
@@ -833,12 +834,24 @@ void SpecialAbilityUpdate::startActiveLoopSound()
 	{
 		return;
 	}
-	AudioApi::resumeHeldSound(AudioApi::HELD_ABILITY_LOOP, m_data->m_activeLoopSound, m_activeLoopKey, getObject()->getID());
+	const Object *obj = getObject();
+	const Player *p = obj->getControllingPlayer();
+	AudioApi::resumeHeldSound(AudioApi::HELD_ABILITY_LOOP, m_data->m_activeLoopSound, m_activeLoopKey, obj->getID(), p ? p->getPlayerIndex() : -1);
 	m_activeLoopHeld = true;
 }
 
 // lane PORT-93: RW 0x85311B pushes module + 0x38 to the manager's vslot 0x6C (removeAudioEvent) and RW 0x853131 stores 1 back into + 0x38 (the value the
 // constructor's RW 0x851D42 leaves); both run before the preparation's end (RW 0x853134 -> 0x85260A). Removal of a handle that does not sound is a no-op (RW 0x45CEE9).
+SpecialAbilityUpdate::~SpecialAbilityUpdate()
+{
+	// a module that goes while its loop sounds (the object destroyed, a load replacing the world) takes its loop with it: the audio side's entry is
+	// this module's key, which nothing else would ever remove
+	if (m_activeLoopHeld)
+	{
+		stopActiveLoopSound();
+	}
+}
+
 void SpecialAbilityUpdate::stopActiveLoopSound()
 {
 	AudioApi::stopHeldSound(AudioApi::HELD_ABILITY_LOOP, m_activeLoopKey);
@@ -1680,7 +1693,8 @@ void SpecialAbilityUpdate::grabTrigger(int type)
 		const bool vendor = (kind(*t, kChunkVendor) && type == 0x28) || (kind(*t, kRockVendor) && type == 0x27);
 		if (vendor)
 		{
-			// RW 0x85415C: missing body ends the ability; an empty or unknown name skips only creation.
+			// RW 0x85415C: missing body ends the ability; an empty name skips only the creation. A name that is no object template (RW 0x8541A8 finds
+			// none, and retail would make an object of no template) is reported by name and ends the grab here: no object, no hurt, no FX
 			BodyModuleInterface *body = t->getBodyModule();
 			if (!body)
 			{
@@ -1691,6 +1705,13 @@ void SpecialAbilityUpdate::grabTrigger(int type)
 			if (!name.empty())
 			{
 				const ThingTemplate *tt = logic.things().findTemplate(name); // RW 0x8541A8
+				if (!tt)
+				{
+					++m_unported;
+					logic.noteStop("[S-860] SpecialAbilityUpdate: the vendor " + t->getTemplate()->getName() + "'s GrabObject '" + name +
+						"' is no object template (RW 0x8541A8): the grab stops, nothing is made or hurt");
+					return;
+				}
 				if (Object *created = logic.newObject(tt, nullptr, ObjectStatusMaskType{})) // RW 0x8541DC
 				{
 					created->setProducer(obj); // RW 0x8541EC
@@ -3447,20 +3468,47 @@ void SpecialAbilityUpdate::xfer(Xfer &x)
 			{
 				startActiveLoopSound(); // the loaded game hears the loop the save heard
 			}
-			else
+			else if (m_activeLoopHeld)
 			{
 				stopActiveLoopSound();
 			}
 		}
 	}
+	else if (x.isLoading() && m_activeLoopHeld)
+	{
+		stopActiveLoopSound(); // a version 1 snapshot predates the loop: none sounds after the load
+	}
 }
 
+// the special weapon is made on first use (specialWeapon): a load makes it when the snapshot's was made, then loads its state
 // RW 0x895C75 (DONOR BFME2 0x004925E5): m_weapon (+0x88) is made and loaded in the constructor, not lazily; version 2 drops the port's
-// m_weaponMade flag (version 1 saves are refused explicitly). RW 0x895C9F returns immediately on XferCRC after SpecialAbilityUpdate::xfer.
+// m_weaponMade flag. RW 0x895C9F returns immediately on XferCRC after SpecialAbilityUpdate::xfer.
+// Version 1 (the port's lazy weapon: `made`, then `has`, the weapon, the shot count) still loads, so older saves keep working:
+// made && has restores the saved weapon onto the constructor's; !has keeps the weapon the constructor made (a save from before the first use, or
+// one whose template is missing: then m_weapon stays null), and the shot count is read either way so the stream stays aligned.
 void WeaponFireSpecialAbilityUpdate::xfer(Xfer &x)
 {
-	SnapshotXfer::version(x, 2, 2);
+	XferVersion v{ 1, 2 };
+	x.xferVersion(v);
 	SpecialAbilityUpdate::xfer(x);
+	if (v.current < 2)
+	{
+		bool made = false;
+		x.xferBool(&made); // version 1's lazy-weapon flag: it only told whether `has` could be true
+		bool has = false;
+		x.xferBool(&has);
+		if (has)
+		{
+			if (!m_weapon)
+			{
+				throw XferException("the version 1 snapshot's special ability weapon of object " + std::to_string(getObject()->getID()) +
+					" exists, this one's template has none");
+			}
+			m_weapon->xfer(x);
+		}
+		x.xferUnsignedInt(&m_shots);
+		return;
+	}
 	if (x.getXferMode() == XFER_CRC)
 	{
 		return; // RW 0x895C9F .. 0x895CA4

@@ -108,6 +108,7 @@ void Drawable::reactToTransformChange(const Coord3D *oldPos, float oldAngle)
 	{
 		m->reactToTransformChange(oldPos, oldAngle); // lane AUDIO-4
 	}
+	// lane LOCAL-28: a light module follows its object (RW 0x4CEAC0 writes the light's position), an AttachToBoneInAnotherModule light through the bone
 	for (DrawEntry &e : m_entries)
 	{
 		if (e.lightDraw)
@@ -313,6 +314,12 @@ void Drawable::addEntry(DrawServices &services, const ThingTemplate::Nugget &nug
 				e.tornadoDraw = std::make_unique<W3DTornadoDraw>(this, td);
 				e.animated = true;
 			}
+		}
+		// lane LOCAL-28: W3DLightDraw draws no model but a light (RW 0x4CE750 / DONOR BFME2 0x4CEF80): its runtime keeps the light in the game's pool
+		if (const W3DLightDrawModuleData *ld = dynamic_cast<const W3DLightDrawModuleData *>(nugget.data.get()))
+		{
+			e.lightDraw = std::make_unique<W3DLightDraw>(this, ld);
+			e.animated = true; // the flicker / pulse steps every client frame (stepFlicker)
 		}
 	}
 	m_entries.push_back(std::move(e));
@@ -590,6 +597,11 @@ bool Drawable::advanceIsLocal() const
 		{
 			return false;
 		}
+		// lane LOCAL-28: a light step writes the game's shared light pool (ClientEffects.h: no lock), so such a drawable advances on this thread alone
+		if (e.lightDraw)
+		{
+			return false;
+		}
 	}
 	return true;
 }
@@ -721,7 +733,7 @@ void Drawable::advanceAnimationLocal(double elapsedMs)
 		}
 		if (e.lightDraw)
 		{
-			e.lightDraw->stepFlicker((float)(elapsedMs * 0.001));
+			stepLightDraw(e, elapsedMs); // lane LOCAL-28 (DrawableLight.cpp)
 		}
 	}
 	flushPendingCapturePresentation();
@@ -743,7 +755,7 @@ void Drawable::advanceAnimation(double elapsedMs)
 		}
 		if (e.lightDraw)
 		{
-			e.lightDraw->stepFlicker((float)(elapsedMs * 0.001));
+			stepLightDraw(e, elapsedMs); // lane LOCAL-28 (DrawableLight.cpp)
 		}
 	}
 	flushPendingCapturePresentation();
