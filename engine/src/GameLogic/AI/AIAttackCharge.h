@@ -1,6 +1,6 @@
 // OpenBFME. GPL-3.0.
 //
-// PORT-133 (issue #335, P-64 "Erkenbrand's Time to Strike does not work"): RotWK's attack kind 8, the charge attack of a weapon with CanFireWhileCharging.
+// PORT-133 (fork issue 335, P-64 "Erkenbrand's Time to Strike does not work"): RotWK's attack kind 8, the charge attack of a weapon with CanFireWhileCharging.
 //
 //   * the kind: AIAttackState::onEnter RW 0x74CED6 picks the machine kind (state + 0x4C) at RW 0x74CFCA .. 0x74D050 in this order: the AI's own machine (kind 0,
 //     RW 0x74CFCC), CONTESTING_BUILDING (status 0x25, kind 5, RW 0x74CFDB), a HORDE (template + 0x115 bit 5, kinds 6 / 7, RW 0x74CFF1), then RW 0x74D01B ..

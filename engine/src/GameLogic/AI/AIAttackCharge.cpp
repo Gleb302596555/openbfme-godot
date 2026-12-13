@@ -1,5 +1,6 @@
 // OpenBFME. GPL-3.0.
 // See GameLogic/AI/AIAttackCharge.h (PORT-133, issue #335).
+// Local 177: RW 0x751A28 (AIChargeTargetState::update)
 
 #include "GameLogic/AI/AIAttackCharge.h"
 
@@ -165,7 +166,6 @@ StateReturnType AIChargeTargetState::onEnter()
 	return m_move->onEnter();                                             // RW 0x74DADA
 }
 
-// Local 177: RW 0x751A28 (AIChargeTargetState::update)
 StateReturnType AIChargeTargetState::update()
 {
 	AIUpdateInterface &a = ai();
@@ -208,12 +208,12 @@ void AIChargeTargetState::onExit(StateExitType)
 	{
 		a.setModelCondition("CHARGING", false);
 	}
-	// RW 0x74D8C8: AI vslot 0x238(0) — the exit pushes literal 0 (SET_NORMAL). Vanilla charges from SET_NORMAL (Khamul's NazgulPlowAttackKhamulNew),
-	// where 0 IS the set the charge displaced; the fork's mounted chargers (fork issue 395 Q3, Erkenbrand from SET_MOUNTED) would land on SET_NORMAL
-	// and drop from the mounted speed to the human one ("afterwards Erkenbrand moves slowly"). The fork restores the recorded entry set instead,
-	// which is the literal 0 for every charger that entered from SET_NORMAL and the fork's check (the speed after == the speed before) otherwise.
-	a.chooseLocomotorSet(m_setBeforeCharge);
-	ObjectWeapons::releaseObjectWeaponLock(obj, LOCKED_TEMPORARILY);      // RW 0x68DF11(1)
+	// RW 0x74D8C8: AI vslot 0x238(0): the exit pushes literal 0 (SET_NORMAL), whatever set the unit charged from. Vanilla charges from SET_NORMAL
+	// (Khamul's NazgulPlowAttackKhamulNew), so 0 is the set the charge displaced; a mod charger entering from another set (fork issue 395 Q3,
+	// Erkenbrand from SET_MOUNTED) lands on SET_NORMAL as in retail (owner 2026-12-13: retail's, upstream's; the fork's restore of the entry set and
+	// its snapshot version 2 are gone: a fork save made during a charge is refused, not misread).
+	a.chooseLocomotorSet(LOCOMOTORSET_NORMAL);
+	if (ObjectWeapons *w = obj.getWeapons()) { w->releaseWeaponLock(LOCKED_TEMPORARILY); }      // RW 0x68DF11(1)
 	if (m_move)
 	{
 		m_move->onExit(); // RW 0x74D8E4 -> 0x748D8A
@@ -245,17 +245,10 @@ void AIChargeTargetState::crc(StateHasher &h) const
 
 void AIChargeTargetState::xfer(Xfer &x)
 {
-	XferVersion v{ 1, 2 };
+	XferVersion v{ 1, 1 };
 	x.xferVersion(v);
 	AIXfer::coord(x, m_goal);
 	x.xferBool(&m_done);
 	x.xferInt(&m_count);
-	x.xferInt(&m_setBeforeCharge);
-	if (x.isLoading())
-	{
-		// RW 0x5E9AB1 (0x5E9B06): indices of the SET_* table. The fork remembers the entry set for
-		// onExit (RW 0x74D892 uses NORMAL); curLocomotorSet() can also be -1 before a set is chosen.
-		AIXfer::inRange(m_setBeforeCharge, -1, LOCOMOTORSET_COUNT - 1, "charge: the locomotor set before charging");
-	}
 	xferMove(x, ai().mover(), m_move);
 }

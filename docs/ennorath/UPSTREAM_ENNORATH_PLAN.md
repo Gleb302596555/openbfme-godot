@@ -202,6 +202,15 @@
 6. **Профиль Ennorath (`ModEngineFeatures`, Часть 1А и 1Б) — ЕЩЁ НЕ ОТПРАВЛЕН.**
    - Ждёт Этапа 3 (и мёрджа upstream PR `#409` от `LuisTNH` с регистрацией `fc32e4c4…`, чтобы не конфликтовать и переиспользовать общие имена фич).
 
+### Слияние upstream в форк 2026-12-13 (`b76332c40`, ветка `merge/upstream-2026-12-13`)
+
+Влиты 397 коммитов upstream, среди них 56 наших PR (в том числе `#447`-класс `AimWeaponBehavior`, `#456`, `#465`-`#467`, `#480`, `#481`, `#488`, `#491`, `#493`, `#496`) и PR `LuisTNH` `#409` / `#423` / `#425` (профиль Patch 2.02 9.8.6). Строки [PR_CANDIDATES.md](PR_CANDIDATES.md) помечены «уже есть в upstream».
+Где форк сознательно остался другим (при следующем слиянии конфликт повторится):
+- **Профиль md5 `fc32e4c4`** — одна запись форка «Ennorath 1.9.8.5 game.dat / Patch 2.02 9.8.6»: `apt/options.big` не выкидывается (форк сам строит меню `.optui`); `.stancem` / `.bldcap` переименованы в общие `patch-202.hold-ground-keeps-move` / `patch-202.building-limit-counts-phantoms` и в профиле 1.9.8.7. `.cmdext` / `.obscmd` пока под именами `ennorath.*`.
+- **Номера версий сохранений форка** не тронуты, поля upstream добавлены после них: `GameLogic` v7 (у upstream v6), `AIUpdate` v11 / v12 (у upstream v6 / v7); `SkirmishAI`, `Player`, `DeflectSpecialPower`, `GateProxyBehavior`, `ManTheWallsSpecialPower` — форматы форка (у upstream версия 1 = старая оболочка).
+- **Тени объектов** — система форка (Local 14 / 19 / 117, PORT-91 / 123 / 159); вызовы `update_blob_shadows` / `update_decal_shadows` upstream (BLOBSHADOW-1 / DRAWDECAL-1) выключены, иначе тени рисуются дважды.
+- **Взяты версии upstream** (класс портирован обеими сторонами): `FiringTracker` (FIRINGTRACKER-1), `SpawnUnitBehavior`, `AimWeaponBehavior`, `EvacuateDamage`, `SpecialEnemySenseUpdate`, `GiantBirdSlowDeathBehavior` (`#518`), звуки `SoundOnDamaged` (OBJSOUND-1). Оставлены версии форка: `TerrainRoads` (мосты Local 27), список no-fly зон PORT-318, `AIChargeTargetState` (возврат набора локомотора — отход от ретейла, ждёт решения владельца).
+
 ### Следующие шаги (для следующего агента)
 0. **Пауза upstream (2026-11-26, мейнтейнер Ancalgonn в upstream #465):** новых PR не открывать, пока очередь (~10 обзоров в день) не сократится; бот `upstream_loop.sh` на песочнице 4 остановлен. Порядок обзора, который мы назвали: #496, #498, #466, #481, #467, #465, #491, #493, #480, #488, остальное по номерам. #471 закрыт в пользу #461 (LuisTNH), #487 уступает #518 (LuisTNH).
    - **Обещано мейнтейнеру:** до их обзора пройти топ-10 по чек-листу сохранений (Часть 4, последний пункт) и запушить исправления в их ветки `up/*`.
