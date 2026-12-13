@@ -26,7 +26,11 @@
 #include "GameClient/ShroudFade.h" // lane FOGFX-1: m_shroudFade
 #include "GameClient/CommandLogLoad.h" // lane SAVE-2: m_saveLoad (complete for the unique_ptr)
 #include "Common/System/SaveGame/SaveGameFile.h"
-#include "Common/TextureSwap.h"
+#include <string>
+#include <utility>
+// upstream merge 2026-12-13: upstream's Common/TextureSwap.h (PR #353) is not in the fork; a texture swap here is the fork's (from, to) pair,
+// the type W3DInstancer::Set_Build_Texture_Swaps / Texture_Swap_Suffix take (lane PERF-4's prewarm passes them through)
+using TextureSwap = std::pair<std::string, std::string>;
 #include "GameClient/ScriptCameraDirector.h"
 #include "GameClient/ClientPoolPolicy.h" // lane PERF-CLIENT: m_clientPool
 #include "GameClient/LiveGame.h"

@@ -84,8 +84,11 @@ bool canGiveUpgrade(Object *source, Object *target);
 // RW 0x82D7F2: the shared repair target predicate used by the special-power
 // availability check and by the dozer repair order (PORT-289).
 bool canRepairObject(const Object *source, const Object *target, CommandSourceType sourceType);
+// `displayRead`: the client's question (the cursor of a targeting button, evaluated on every hover): the readiness is read without inserting a
+// SharedSyncedTimer power's absent shared timer entry (SpecialPowerModuleInterface::getPercentReadyForDisplay), so asking changes no game state.
+// The logic's own checks (SpellCommands, the AI) keep RW's getter, which inserts the entry (RW 0x6AD26F).
 bool canDoSpecialPowerAtObject(Object &obj, Object *target, CommandSourceType source, const SpecialPowerTemplate *power, unsigned options,
-                               bool checkSourceRequirements, bool *unported = nullptr);
+                               bool checkSourceRequirements, bool *unported = nullptr, bool displayRead = false);
 
 // PR 284: RW 0x82CEFB getEnterMessage(target, selection) (BFME2 decomp ActionManager::getEnterMessage 0x0041C5F6, same shape): the kind of enter a
 // selection makes into `target`, the hint message types RotWK's unit voice switches on (RW 0x8DF50D). `selection`: the selected objects in selection order
