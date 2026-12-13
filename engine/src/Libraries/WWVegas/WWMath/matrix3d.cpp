@@ -49,3 +49,30 @@ void Matrix3D::Rotate_Z(float theta)
 		Row[r][1] = -s * tmp1 + c * tmp2;
 	}
 }
+
+// moved out of matrix3d.h at the upstream merge of 2026-12-13 (upstream moved the header's trigonometry here: the header is a simulation input)
+void Matrix3D::In_Place_Pre_Rotate_X(float theta)
+{
+	float s = std::sin(theta);
+	float c = std::cos(theta);
+	for (int col = 0; col < 3; ++col)
+	{
+		float r1 = Row[1][col];
+		float r2 = Row[2][col];
+		Row[1][col] = c * r1 - s * r2;
+		Row[2][col] = s * r1 + c * r2;
+	}
+}
+
+void Matrix3D::In_Place_Pre_Rotate_Y(float theta)
+{
+	float s = std::sin(theta);
+	float c = std::cos(theta);
+	for (int col = 0; col < 3; ++col)
+	{
+		float r0 = Row[0][col];
+		float r2 = Row[2][col];
+		Row[0][col] = c * r0 + s * r2;
+		Row[2][col] = -s * r0 + c * r2;
+	}
+}
