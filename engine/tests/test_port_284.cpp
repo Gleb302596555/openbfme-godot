@@ -72,28 +72,7 @@ TEST_CASE("PORT-284 Player v4 validates both bare KindOf masks and keeps battle 
 	CHECK_THROWS_WITH_AS(load(word(valid, invalidLast, 1u << 31), transfer), Contains("battle plan: invalid KindOf"), XferException);
 }
 
-TEST_CASE("PORT-284 charge remembers a locomotor set, including no set, not an arbitrary integer")
-{
-	movetest::MoveWorld w;
-	auto *ai = w.spawn("Walker", 20, 20)->getAIUpdateInterface();
-	REQUIRE(ai);
-	AIChargeTargetState charge(ai->stateMachine());
-	auto transfer = [&](Xfer &x) { charge.xfer(x); };
-	const Bytes original = save(transfer);
-	// v2: version, goal (three reals), done, count, saved set, no nested move.
-	constexpr size_t set = 1 + 12 + 1 + 4;
-	REQUIRE(original.size() == set + 4 + 1);
-	for (int entry : { -1, static_cast<int>(LOCOMOTORSET_NORMAL), static_cast<int>(LOCOMOTORSET_BURNINGDEATH) })
-	{
-		const auto valid = word(original, set, entry);
-		load(valid, transfer);
-		CHECK(save(transfer) == valid);
-	}
-	for (int bad : { -2, static_cast<int>(LOCOMOTORSET_COUNT) })
-	{
-		CHECK_THROWS_WITH_AS(load(word(original, set, bad), transfer), Contains("locomotor set before charging"), XferException);
-	}
-}
+// upstream merge 2026-12-13: the charge no longer saves the set it displaced (owner: the exit is RW 0x74D8C8's SET_NORMAL; upstream's state, snapshot v1)
 
 TEST_CASE("PORT-284 order images separate cached object IDs, order IDs, formation indices and counters")
 {

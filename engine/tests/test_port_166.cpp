@@ -295,8 +295,10 @@ TEST_CASE("PORT-166 time to strike: the reload starts at the strike, the run is 
 	CHECK(r.speedAtCharge == 200.0f);               // the charge speed: the set's Speed (ai + 0x1F8)
 	CHECK(r.healthAfter <= healthBefore - 50.0f); // tolerance: the run-through can stay in the radius 15 for more than one 500ms effect shot
 	CHECK(r.frames < 600); // tolerance: the catch-all "ended by itself" guard; the exact count is the path's, 21 here
-	CHECK(r.setAfter == (int)LOCOMOTORSET_MOUNTED); // RW 0x74D8C8: the exit restores the set the strike displaced
-	CHECK(r.speedAfter == speedBefore);             // his speed afterwards equals the speed before the order
+	// RW 0x74D8C8: the exit pushes literal 0, SET_NORMAL, whatever set the strike displaced (owner 2026-12-13: retail's / upstream's; the fork
+	// restored the mounted set before), so the rider leaves the charge at the normal set's speed, not the mounted speed he had
+	CHECK(r.setAfter == (int)LOCOMOTORSET_NORMAL);
+	CHECK(r.speedAfter != speedBefore);
 	CHECK_FALSE(TimeToStrikeWorld::charging(hero));
 	CHECK_FALSE(hero->getWeapons()->isCurWeaponLocked()); // RW 0x68DF11(1) at the exit
 }

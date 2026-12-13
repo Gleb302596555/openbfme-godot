@@ -79,7 +79,7 @@ TEST_CASE("PORT-304: the crash target does not depend on CrashAvoidStrength or N
 {
 	const Coord3D plain = crashOf("");
 	const Coord3D set = crashOf("    CrashAvoidStrength = 5.5\n    NeedToMaintainFlailingHeight = Yes\n");
-	CHECK(plain.y == doctest::Approx(260.0f)); // tolerance: sin / cos of a float32 -PI (the modgap1 case's ring point)
+	// the crash point itself is upstream's GiantBirdSlowDeathBehavior's (#518, merged 2026-12-13; test_giant_bird_slow_death.cpp): only the independence is this test's
 	CHECK(set.x == plain.x);
 	CHECK(set.y == plain.y);
 	CHECK(set.z == plain.z);
