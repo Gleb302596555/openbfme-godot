@@ -503,7 +503,24 @@ struct CombatWorld : movetest::MoveWorld
 		REQUIRE_MESSAGE(err.empty(), err);
 		err = w.load(kWeapons, INI_LOAD_OVERWRITE, "weapon.ini");
 		REQUIRE_MESSAGE(err.empty(), err);
-		err = w.load(std::string(kCombatObjects) + kArcherHorde + extraObjects, INI_LOAD_OVERWRITE, "combat.ini");
+		// a test's `#define` lines go to the file's head: RotWK's define pass stops at the first line that is not a define (RW 0x42D0FE)
+		std::string defines, rest;
+		{
+			const std::string extra = extraObjects ? extraObjects : "";
+			size_t pos = 0;
+			while (pos < extra.size())
+			{
+				size_t n = extra.find('\n', pos);
+				if (n == std::string::npos)
+				{
+					n = extra.size();
+				}
+				const std::string line = extra.substr(pos, n - pos) + "\n";
+				(line.compare(0, 7, "#define") == 0 ? defines : rest) += line;
+				pos = n + 1;
+			}
+		}
+		err = w.load(defines + std::string(kCombatObjects) + kArcherHorde + rest, INI_LOAD_OVERWRITE, "combat.ini");
 		REQUIRE_MESSAGE(err.empty(), err);
 		std::string econError;
 		REQUIRE_MESSAGE(EconomySettings::scan(econtest::kGameData, logic->economy().settings(), &econError), econError);

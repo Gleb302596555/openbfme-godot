@@ -396,7 +396,9 @@ StateReturnType AIWanderState::update()
 		if (--m_timer < 0)
 		{
 			m_timer = m_waitFrames;
-			// S-7581: AI::findClosestRepulsor (RW 0x6FF3A2) and AIRunAwayPanicState (state 0x28) not ported
+			// RW 0x74BBCA .. 0x74BC06: AI::findClosestRepulsor (RW 0x6FF3A2) and the flee to AIRunAwayPanicState (state 0x28) are not ported:
+			// the scan is skipped and reported when it is reached (S-7581)
+			owner().logic().noteStop(kStopWanderRepulsor);
 		}
 	}
 	if (moved != STATE_CONTINUE)
