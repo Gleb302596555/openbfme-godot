@@ -293,10 +293,7 @@ TEST_CASE("LOCAL-59: WeaponFireSpecialAbilityUpdate xfer uses version 2, skips w
 	REQUIRE(!savePreFire.data().empty());
 	CHECK(savePreFire.data()[0] == 2);
 
-	std::vector<std::uint8_t> badV1 = savePreFire.data();
-	badV1[0] = 1;
-	XferLoad loadV1(badV1);
-	CHECK_THROWS_WITH_AS(wf1->xfer(loadV1), doctest::Contains("Found version 1 but the earliest supported is 2"), XferException);
+	// version 1 (the port's lazy weapon) loads since the upstream merge of 2026-12-13 (upstream's review: older saves keep working); not refused
 
 	// Fire once, verify state change, and round-trip into a second world
 	const SpecialPowerTemplate *sp = f1.powers.findSpecialPowerTemplate("TestSpecialBoltPower");

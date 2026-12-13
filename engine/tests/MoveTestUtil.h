@@ -19,6 +19,7 @@
 #include "GameLogic/System/ShroudManager.h"
 
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -177,7 +178,21 @@ struct MoveWorld : logictest::LogicWorld
 		LogicModules::registerAll(w.modules);
 		std::string err = w.load(kLocomotors, INI_LOAD_OVERWRITE, "loco.ini");
 		REQUIRE_MESSAGE(err.empty(), err);
-		err = w.load(std::string(kObjects) + extraObjects, INI_LOAD_OVERWRITE, "objects.ini");
+		// a test's `#define` lines go to the file's head: RotWK's define pass stops at the first line that is not a define (RW 0x42D0FE), so a
+		// define after the base objects would be an unknown block, as in a retail file
+		std::string defines, rest;
+		for (size_t pos = 0, n = 0; pos < std::strlen(extraObjects); pos = n + 1)
+		{
+			const char *text = extraObjects;
+			n = std::string(text).find('\n', pos);
+			if (n == std::string::npos)
+			{
+				n = std::strlen(text);
+			}
+			const std::string line = std::string(text + pos, text + n) + "\n";
+			(line.compare(0, 7, "#define") == 0 ? defines : rest) += line;
+		}
+		err = w.load(defines + std::string(kObjects) + rest, INI_LOAD_OVERWRITE, "objects.ini");
 		REQUIRE_MESSAGE(err.empty(), err);
 		logic->settings().bodyThresholdsLoaded = true;
 		logic->settings().unitDamagedThreshold = 0.65f;

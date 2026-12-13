@@ -931,6 +931,7 @@ void ActiveBody::attemptDamage(DamageInfo &info)
 			if (!sound.empty())
 			{
 				const Player *owner = obj.getControllingPlayer();
+				AudioLog::Scope scope(m_curDamageState == BODY_DAMAGED ? "SoundOnDamaged" : "SoundOnReallyDamaged"); // the request log's row name (SOUND-707's tests)
 				AudioApi::playSoundForObject(sound, obj.getID(), owner ? owner->getPlayerIndex() : -1);
 			}
 			// RW 0x8C44C7 .. 0x8C44F6: notify symbiotic partner body vslot +0xA0 with new damage state
