@@ -432,24 +432,25 @@ TEST_CASE("save4b retail T4: a real 4-player skirmish's snapshot is written (SAV
 	// The census is Windows MSVC's: on Colab Linux GCC main c0388357 already gives another set (no AutoHealBehavior; a HordeNotifyTargetsOfImminentProbableCrushingUpdate,
 	// HorseHordeContain, PillageModule, ProjectileStreamUpdate and RepairSpecialPower object), with or without Locals 108-126 (2026-11-21, sb5); re-pin on MSVC only
 	// pin: Locals 187-191 (landing 2026-11-27, PRs #990 #991 #989 #986 #987): AIUpdateInterface::handleEngagedFlag RW 0x665921 with GameData DefaultMaxDistanceForEngaged / DefaultEngagedStateTimeout (187), AIBaseBuilder::onEconomyObjectUnRegistered RW 0x8EE8CD (188), the new script actions TEAM_MOVE_TO_NEAREST_OBJECT_OF_KINDOF* / TEAM_TOGGLE_CLOSE_RANGE_WEAPON (189), FireLogicSystem::changeFuelInArea RW 0x6864EA (190), LargeGroupBonusUpdate UpdateRate 5 RW 0x893883 / 0xBC699C (191); measured once on the merged tree (Colab sb3, Linux GCC). Attributed by one build with those five switched off (Local 192 kept): perf1 11/11, uber1 7/7, save4b 18/18 and Evendim pass on the previous pins (PROCESS 7 item 5): AutoHealBehavior joins the census, PillageModule leaves it (a Linux GCC measurement; check it on Windows MSVC at the next PC build)
+	// pin: the fork's merge of upstream b76332c40 (2026-12-13, measured once on the merged tree, Linux GCC on Colab sb1; the merge is the whole cause: 397 upstream commits, the classes taken from upstream (FiringTracker, SpawnUnitBehavior, AimWeapon, EvacuateDamage, SpecialEnemySense, GiantBirdSlowDeath) and the charge exit on SET_NORMAL) (WorkerAIUpdate and the classes upstream ported now save in this game; the measured set below)
 	CHECK(classes == std::set<std::string>{
 		"AISpecialPowerUpdate", "ActiveBody", "ArmorUpgrade", "ArrowStormUpdate", "AttributeModifierAuraUpdate", "AttributeModifierPoolUpdate",
-		"AttributeModifierUpgrade", "AudioLoopUpgrade", "AutoAbilityBehavior", "AutoDepositUpdate", "AutoHealBehavior", "AutoPickUpUpdate", "BannerCarrierUpdate",
+		"AttributeModifierUpgrade", "AudioLoopUpgrade", "AutoAbilityBehavior", "AutoDepositUpdate", "AutoPickUpUpdate", "BannerCarrierUpdate",
 		"BezierProjectileBehavior", "BloodthirstyUpdate", "BoredUpdate", "BuildableHeroListUpgrade", "BuildingBehavior", "CastleBehavior",
-		"CastleMemberBehavior", "CastleUpgrade", "CitadelSlaughterHordeContain", "ClickReactionBehavior", "CloudBreakSpecialPower", "CommandButtonHuntUpdate",
-		"CommandPointsUpgrade", "CommandSetUpgrade", "CostModifierUpgrade", "CreateObjectDie", "CritterEmitterUpdate", "DamageFilteredCreateObjectDie",
-		"DarknessSpecialPower", "DefectionHelper", "DelayedDeathBody", "DestroyDie", "DevastateSpecialPower", "DoCommandUpgrade", "DualWeaponBehavior",
-		"ElvenWoodSpecialPower", "EmotionTrackerUpdate", "FXListDie", "FiringTrackerHelper", "FoundationAIUpdate", "FreezingRainSpecialPower",
-		"GeometryUpgrade", "GettingBuiltBehavior", "GiveUpgradeUpdate", "GrabPassengerSpecialPower", "GrantUpgradeCreate", "GuardingHelper", "HighlanderBody",
+		"CastleMemberBehavior", "CastleUpgrade", "CitadelSlaughterHordeContain", "ClickReactionBehavior", "CloudBreakSpecialPower", "CommandPointsUpgrade",
+		"CommandSetUpgrade", "CostModifierUpgrade", "CreateObjectDie", "CritterEmitterUpdate", "DamageFilteredCreateObjectDie", "DarknessSpecialPower",
+		"DefectionHelper", "DelayedDeathBody", "DestroyDie", "DevastateSpecialPower", "DoCommandUpgrade", "DualWeaponBehavior", "ElvenWoodSpecialPower",
+		"EmotionTrackerUpdate", "FXListDie", "FiringTrackerHelper", "FoundationAIUpdate", "FreezingRainSpecialPower", "GeometryUpgrade",
+		"GettingBuiltBehavior", "GiveUpgradeUpdate", "GrabPassengerSpecialPower", "GrantUpgradeCreate", "GuardingHelper", "HighlanderBody",
 		"HitReactionBehavior", "HordeContain", "HordeDispatchSpecialPower", "HordeMemberCollide", "HordeNotifyTargetsOfImminentProbableCrushingUpdate",
 		"HorseHordeContain", "ImmortalBody", "InactiveBody", "InvisibilityUpdate", "KeepObjectDie", "LargeGroupAudioUpdate", "LargeGroupBonusUpdate",
 		"LevelUpUpgrade", "LifetimeUpdate", "ModelConditionUpgrade", "MonitorConditionUpdate", "OCLSpecialPower", "ObjectCreationUpgrade",
 		"PassiveAreaEffectBehavior", "PhysicsBehavior", "PickupStuffUpdate", "PlayerHealSpecialPower", "PlayerUpgradeSpecialPower",
-		"PorcupineFormationBodyModule", "ProductionSpeedBonus", "ProductionUpdate", "ProjectileStreamUpdate", "QueueProductionExitUpdate",
-		"RebuildHoleExposeDie", "RecoveryHelper", "RefundDie", "RepairSpecialPower", "SMCHelper", "ScavengerSpecialPower", "ShareExperienceBehavior",
-		"SiegeDeployHordeSpecialPower", "SlaughterHordeContain", "SlaveWatcherBehavior", "SlavedUpdate", "SlowDeathBehavior", "SpawnBehavior",
-		"SpawnPointProductionExitUpdate", "SpawnUnitBehavior", "SpecialAbilityUpdate", "SpecialPowerModule", "SpellRechargeModifierUpgrade", "SquishCollide",
-		"StancesBehavior", "StatusBitsUpgrade", "StealthDetectorUpdate", "StructureBody", "StructureCollapseUpdate", "SubObjectsUpgrade", "TaintSpecialPower",
+		"PorcupineFormationBodyModule", "ProductionSpeedBonus", "ProductionUpdate", "QueueProductionExitUpdate", "RebuildHoleExposeDie", "RecoveryHelper",
+		"RefundDie", "RepairSpecialPower", "SMCHelper", "ScavengerSpecialPower", "ShareExperienceBehavior", "SiegeDeployHordeSpecialPower",
+		"SlaughterHordeContain", "SlaveWatcherBehavior", "SlavedUpdate", "SlowDeathBehavior", "SpawnBehavior", "SpawnPointProductionExitUpdate",
+		"SpawnUnitBehavior", "SpecialAbilityUpdate", "SpecialPowerModule", "SpellRechargeModifierUpgrade", "SquishCollide", "StancesBehavior",
+		"StatusBitsUpgrade", "StealthDetectorUpdate", "StructureBody", "StructureCollapseUpdate", "SubObjectsUpgrade", "TaintSpecialPower",
 		"TemporarilyDefectUpdate", "TerrainResourceBehavior", "TransitionDamageFX", "TransportContain", "UnpauseSpecialPowerUpgrade",
 		"UntamedAllegianceSpecialPower", "WeaponFireSpecialAbilityUpdate", "WeaponSetUpgrade", "WeaponStatusHelper"
 	});
@@ -460,5 +461,6 @@ TEST_CASE("save4b retail T4: a real 4-player skirmish's snapshot is written (SAV
 	// the AIs' play (RW 0x899F1F)
 	// The merge with upstream 7e98ac2f (measured once on the merged tree, Windows MSVC): the AI update family of this game: now also WorkerAIUpdate
 	// TOP20 rampage (measured at d83c78f0, see above): no WorkerAIUpdate
-	CHECK(aiClasses == std::set<std::string>{ "AIUpdateInterface", "AnimalAIUpdate", "DozerAIUpdate", "HordeAIUpdate" });
+	// pin: the fork's merge of upstream b76332c40 (2026-12-13, measured once on the merged tree, Linux GCC on Colab sb1; the merge is the whole cause: 397 upstream commits, the classes taken from upstream (FiringTracker, SpawnUnitBehavior, AimWeapon, EvacuateDamage, SpecialEnemySense, GiantBirdSlowDeath) and the charge exit on SET_NORMAL): WorkerAIUpdate joins the family
+	CHECK(aiClasses == std::set<std::string>{ "AIUpdateInterface", "AnimalAIUpdate", "DozerAIUpdate", "HordeAIUpdate", "WorkerAIUpdate" });
 }

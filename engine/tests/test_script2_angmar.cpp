@@ -176,8 +176,9 @@ static void runFoundation(SimulationProfile profile, bool defend, const SaveGame
 		// LargeGroupAudioUpdate::getDisabledTypesToProcess (RW 0x008AF0D0) with Local 120's P-169 / P-168; with the three switched off on main the old
 		// table passes; the bot's batches 2026-11-22b..e and Locals 127-130 keep it (measured on their merged tree): wolf rider hits 555 -> 598,
 		// banner carrier 55 -> 59, the last sling hit taking 345 (636); the sling counts stay
-		const std::map<std::string, int> expected = { { "AngmarThrallMasterWolfBanner dealt 2 taken 2", 59 }, { "AngmarTrollSling dealt 1350 taken 345", 1 },
-			{ "AngmarTrollSling dealt 1350 taken 1350", 4 }, { "AngmarTrollSling dealt 50 taken 50", 5 }, { "AngmarWolfRider dealt 5 taken 5", 598 } };
+		// pin: the fork's merge of upstream b76332c40 (2026-12-13, measured once on the merged tree, Linux GCC on Colab sb1; the merge is the whole cause: 397 upstream commits, the classes taken from upstream (FiringTracker, SpawnUnitBehavior, AimWeapon, EvacuateDamage, SpecialEnemySense, GiantBirdSlowDeath) and the charge exit on SET_NORMAL): wolf rider hits 598 -> 589, banner carrier 59 -> 45, the last sling hit taking 650 (345); the sling counts stay
+		const std::map<std::string, int> expected = { { "AngmarThrallMasterWolfBanner dealt 2 taken 2", 45 }, { "AngmarTrollSling dealt 1350 taken 650", 1 },
+			{ "AngmarTrollSling dealt 1350 taken 1350", 4 }, { "AngmarTrollSling dealt 50 taken 50", 5 }, { "AngmarWolfRider dealt 5 taken 5", 589 } };
 		CHECK(kinds == expected);
 	};
 	if (!saved)
