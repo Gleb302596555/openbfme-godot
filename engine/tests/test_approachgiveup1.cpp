@@ -237,6 +237,8 @@ TEST_CASE("approachgiveup1 (c): a StandGround unit on a raised layer with no qui
 			if (!attacking(ai))
 			{
 				idleFrame = f;
+				MESSAGE("raised " << raised << ": the attack ended at frame " << f << " at (" << archer->getPosition()->x << ", " << archer->getPosition()->y
+					<< "), victim at (" << victim->getPosition()->x << ", " << victim->getPosition()->y << "), state " << ai->currentStateId());
 			}
 		}
 		if (raised)
