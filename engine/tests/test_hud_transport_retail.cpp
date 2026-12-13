@@ -358,17 +358,23 @@ TEST_CASE("transport retail: a loaded battle wagon's riders defect with it and c
 	wagon->defect(dominator, false); // a temporary defection (TemporarilyDefectUpdate's)
 	r.frame(1);
 	CHECK(wagon->getControllingPlayer() == enemy);
-	// the fork (upstream merge 2026-12-13): RW's defection (RW 0x699368) changes the owner through RW 0x698E6F -> 0x697C09 -> 0x696F0A, which calls every
-	// module's slot 0x24 (onCapture, RW 0x696F67) before the contain's slot 0x108 (RW 0x69947E); TransportContain's onCapture (RW 0x86A3DB) orders every
-	// passenger out (slot 0x80 with CMD_FROM_AI 2, RW 0x86A40B), so the riders defect with the wagon (RW 0x866267) and leave it
 	for (Object *rider : riders)
 	{
 		CHECK(rider->getControllingPlayer() == enemy); // RW 0x866267: each rider in list order
-		CHECK(rider->getContainedBy() == nullptr);      // RW 0x86A3DB: ordered out at the owner change
+		CHECK(rider->getContainedBy() == wagon);        // still aboard: the riders' own defection (contain slot 0x108, RW 0x69947E) follows the
+		                                                // wagon's owner change and its onCapture (RW 0x86A3DB), and drops the exit order it gave
 	}
 	wagon->endDefection();
 	r.frame(1);
 	CHECK(wagon->getControllingPlayer() == home);
+	// the fork (upstream merge 2026-12-13): RW 0x69ABA7 restores the wagon's team first (RW 0x69AB22 -> the owner change, whose module slot 0x24 is
+	// TransportContain's onCapture RW 0x86A3DB: every passenger is ordered out with CMD_FROM_AI), then the riders end their own defection (contain slot
+	// 0x10C, RW 0x69AC22): they come back to their owner and leave the wagon
+	for (Object *rider : riders)
+	{
+		CHECK(rider->getControllingPlayer() == home); // RW 0x86629F
+		CHECK(rider->getContainedBy() == nullptr);
+	}
 }
 
 // EGH_SlowTransport (HordeTransportContain, Slots 2, a SHIP; placed on dry ground, so RW's shore-spot branches (RW 0x6EFBB8) answer the ship's position): a horde

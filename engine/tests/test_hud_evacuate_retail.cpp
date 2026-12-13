@@ -136,18 +136,22 @@ Bombardment bombard(int slot, int frames)
 		a.run(1);
 		Object *c = a.logic.findObjectByID(catapultId);
 		REQUIRE(c);
+		// the hit is counted first: a rock can kill the archers inside on the frame it hits the tower (upstream merge 2026-12-13: in the fork they die with
+		// the first rock, frame 18), and the frame the tower lost health is what this test measures
+		if (a.logic.findObjectByID(towerId))
+		{
+			b.lost = health - tower->getBodyModule()->getHealth();
+			if (b.framesToDamage < 0 && b.lost > 0.0f)
+			{
+				b.framesToDamage = f;
+				b.weapon = c->getWeapons()->currentWeapon()->getTemplate()->getName();
+			}
+		}
 		if (!a.logic.findObjectByID(towerId) || tower->isEffectivelyDead() || !a.logic.findObjectByID(hordeId) || archers->isEffectivelyDead())
 		{
-			MESSAGE("bombardment ended at frame " << f << ": tower " << (a.logic.findObjectByID(towerId) ? (tower->isEffectivelyDead() ? "dead" : "standing") : "gone")
-				<< ", horde " << (a.logic.findObjectByID(hordeId) ? (archers->isEffectivelyDead() ? "dead" : "alive") : "gone") << ", tower lost "
-				<< (a.logic.findObjectByID(towerId) ? health - tower->getBodyModule()->getHealth() : -1.0f));
+			MESSAGE("bombardment ended at frame " << f << ": tower " << std::string(a.logic.findObjectByID(towerId) ? (tower->isEffectivelyDead() ? "dead" : "standing") : "gone")
+				<< ", horde " << std::string(a.logic.findObjectByID(hordeId) ? (archers->isEffectivelyDead() ? "dead" : "alive") : "gone"));
 			break; // a destroyed tower ejects its garrison (EjectPassengersOnDeath, RW 0x867120); the rocks can kill the archers inside
-		}
-		b.lost = health - tower->getBodyModule()->getHealth();
-		if (b.framesToDamage < 0 && b.lost > 0.0f)
-		{
-			b.framesToDamage = f;
-			b.weapon = c->getWeapons()->currentWeapon()->getTemplate()->getName();
 		}
 		if (!archers->getContainedBy())
 		{
