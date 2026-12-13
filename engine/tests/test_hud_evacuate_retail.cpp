@@ -138,6 +138,9 @@ Bombardment bombard(int slot, int frames)
 		REQUIRE(c);
 		if (!a.logic.findObjectByID(towerId) || tower->isEffectivelyDead() || !a.logic.findObjectByID(hordeId) || archers->isEffectivelyDead())
 		{
+			MESSAGE("bombardment ended at frame " << f << ": tower " << (a.logic.findObjectByID(towerId) ? (tower->isEffectivelyDead() ? "dead" : "standing") : "gone")
+				<< ", horde " << (a.logic.findObjectByID(hordeId) ? (archers->isEffectivelyDead() ? "dead" : "alive") : "gone") << ", tower lost "
+				<< (a.logic.findObjectByID(towerId) ? health - tower->getBodyModule()->getHealth() : -1.0f));
 			break; // a destroyed tower ejects its garrison (EjectPassengersOnDeath, RW 0x867120); the rocks can kill the archers inside
 		}
 		b.lost = health - tower->getBodyModule()->getHealth();
