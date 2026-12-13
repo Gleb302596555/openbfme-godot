@@ -1084,7 +1084,17 @@ UpdateSleepTime StealthUpdate::update()
 	Object *obj = getObject();
 	if (m_xferRestoreDisguise) // RW 0x007779ED .. 0x00777A2F (DONOR BFME2 0x003756A8): restore disguise drawable after load
 	{
-		swapDisguise(); // RW 0x00776F03 (clears m_xferRestoreDisguise at RW 0x007772FB)
+		m_xferRestoreDisguise = false; // RW 0x007772FB
+		// Rebuild only the presentation drawable here: calling swapDisguise() would also mutate hashed logic state
+		// (m_disguised) early if saved mid-transition before the halfway swap (RW 0x777606). (upstream's review fix of fork PR #361, merged 2026-12-13)
+		if (m_disguised && m_disguiseTemplate)
+		{
+			if (ObjectClientHooks *client = obj->clientHooks())
+			{
+				const Player *as = obj->logic().players().getNthPlayer(m_disguisePlayer);
+				client->replaceDrawable(*obj, m_disguiseTemplate, as && as->hasTeamColor(), as ? as->getPlayerColor() : 0u);
+			}
+		}
 	}
 	if (of(*obj) != this) // RW 0x777A30 .. 0x777A90: only the object's StealthUpdate runs
 	{

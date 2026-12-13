@@ -336,16 +336,17 @@ TEST_CASE("PORT-196 ARMY_BREAKER: a taken player answers no until its frame come
 	CHECK(taken.front().second == f.logic->getFrame() + (unsigned)again.result);
 }
 
-TEST_CASE("PORT-196 ARMY_BREAKER: the decision class's constructor empties the taken list only above frame 1 (RW 0x9E91EA: RW 0xDE412C + 0x40 > 1)")
+TEST_CASE("PORT-196 ARMY_BREAKER: the decision class's constructor empties the taken list only at frame 0 or 1 (RW 0x9E91EA: `ja 0x9E921E` skips the erase above 1)")
 {
 	Fixture f;
 	CHECK(f.logic->getFrame() == 0);
-	// a list from an earlier game at frame 0: RW 0x9E91FD compares the game frame with 1 and leaves the list alone
+	// a list from an earlier game at frame 0: RW 0x9E91FD compares the game frame with 1, `ja` does not jump, and the emptiness test at RW 0x9E9203 leads to
+	// the erase (RW 0x9E9219 -> RW 0x8643F8)
 	f.logic->skirmishAI().armyBreakerTimers().push_back({ f.players.findPlayerWithName("Bob")->getPlayerIndex(), 1234 });
 	REQUIRE(f.logic->skirmishAI().armyBreakerTimers().size() == 1);
-	f.initialisedBreaker(); // the decision object is made here: the constructor's `cmp [eax + 0x40], 1; ja` does not fire
-	CHECK(f.logic->skirmishAI().armyBreakerTimers().size() == 1);
-	// frame 2: the same emptiness test at RW 0x9E9203 empties it (RW 0x9E9219 -> RW 0x8643F8)
+	f.initialisedBreaker(); // the decision object is made here
+	CHECK(f.logic->skirmishAI().armyBreakerTimers().empty());
+	// frame 2: `ja 0x9E921E` jumps over the erase to the return, so a caster made later leaves the list alone
 	f.advanceTo(2);
 	f.logic->skirmishAI().armyBreakerTimers().push_back({ f.players.findPlayerWithName("Bob")->getPlayerIndex(), 1234 });
 	Object *late = f.make("Port196Caster2", f.teamOf("Bob"));
@@ -363,7 +364,8 @@ TEST_CASE("PORT-196 ARMY_BREAKER: the decision class's constructor empties the t
 	REQUIRE(second != nullptr);
 	second->initAsIfInCommandSetForTest();
 	REQUIRE(second->decision() != nullptr);
-	CHECK(f.logic->skirmishAI().armyBreakerTimers().empty());
+	REQUIRE(f.logic->skirmishAI().armyBreakerTimers().size() == 1);
+	CHECK(f.logic->skirmishAI().armyBreakerTimers().front().second == 1234u);
 }
 
 TEST_CASE("PORT-196 ARMY_BREAKER: a human's caster and a caster of a player without records answer no (RW 0x9E92EF / 0x9E92F7)")

@@ -445,8 +445,17 @@ ClientEvent &ClientEventRecorder::pushFlush(Object &obj)
 					kept.push_back(std::move(m_events[i]));
 				}
 			}
+			const std::uint32_t firstSeq = m_events[subObjStart].seq;
 			m_events.resize(subObjStart);
 			for (auto &ev : kept) m_events.push_back(std::move(ev));
+			// the deferred sub-object events leave the queue: the ones kept are the newest, so they take the numbers again from the first one
+			// removed, and the client's exactly-once-in-order check (DrawableManager::applyEvents) sees no gap
+			std::uint32_t seq = firstSeq;
+			for (size_t i = subObjStart; i < m_events.size(); ++i)
+			{
+				m_events[i].seq = seq++;
+			}
+			m_seq = seq;
 		}
 	}
 	ClientEvent &e = push(ClientEvent::MODEL_FLUSH, obj);
