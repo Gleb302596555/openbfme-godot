@@ -212,7 +212,10 @@ void AIChargeTargetState::onExit(StateExitType)
 	// (Khamul's NazgulPlowAttackKhamulNew), so 0 is the set the charge displaced; a mod charger entering from another set (fork issue 395 Q3,
 	// Erkenbrand from SET_MOUNTED) lands on SET_NORMAL as in retail (owner 2026-12-13: retail's, upstream's; the fork's restore of the entry set and
 	// its snapshot version 2 are gone: a fork save made during a charge is refused, not misread).
-	a.chooseLocomotorSet(LOCOMOTORSET_NORMAL);
+	if (!a.isDestroying()) // the object's teardown (~AIUpdateInterface halts the machine): no set switch on an object leaving the world
+	{
+		a.chooseLocomotorSet(LOCOMOTORSET_NORMAL);
+	}
 	if (ObjectWeapons *w = obj.getWeapons()) { w->releaseWeaponLock(LOCKED_TEMPORARILY); }      // RW 0x68DF11(1)
 	if (m_move)
 	{

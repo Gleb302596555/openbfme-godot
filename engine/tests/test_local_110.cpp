@@ -313,10 +313,22 @@ TEST_CASE("LOCAL-110 ENNORATH scenario: arched arrows, catapult boulder, timed b
 	auto *rf = dynamic_cast<RadiateFearUpdate *>(wk->findModule("RadiateFearUpdate"));
 	REQUIRE(rf != nullptr);
 	const unsigned pulsesBefore = rf->pulses();
+	// the blaze lives 500 ms (projectile.ini LifetimeUpdate: 2 or 3 logic frames) and is then deleted with its modules: the counts are read while it is
+	// in the world (the test read the deleted module after 30 frames before, and passed or failed on whatever the freed memory held)
+	const ObjectID wkId = wk->getID();
+	unsigned pulses = pulsesBefore;
+	unsigned long long requests = 0;
 	for (int i = 0; i < 30; ++i)
 	{
 		game.game->stepFrame();
+		Object *live = game.logic().findObjectByID(wkId);
+		if (!live || live->isEffectivelyDead())
+		{
+			break;
+		}
+		pulses = rf->pulses();
+		requests = rf->requests();
 	}
-	CHECK(rf->pulses() > pulsesBefore); // tolerance: pulse count includes id % 5 jitter (RW 0x89FAE4)
-	CHECK(rf->requests() > 0u); // tolerance: request count scales with horde member count in range
+	CHECK(pulses > pulsesBefore); // tolerance: pulse count includes id % 5 jitter (RW 0x89FAE4)
+	CHECK(requests > 0u); // tolerance: request count scales with horde member count in range
 }
