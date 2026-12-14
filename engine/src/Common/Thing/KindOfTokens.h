@@ -23,8 +23,15 @@ int indexOf(std::string_view name);
 // 223) appended (its name count 0xDE -> 0xE0; the KindOf mask already has 224 bits). Every name lookup uses this table.
 const char *const *names();
 // Mirror of the bit-string loop of RW 0x65621C / 0x655B0B for a token list: sets `error` for what retail's INI load would have thrown on
-void parse(const RawTokens &raw, std::array<std::uint32_t, 7> &mask, std::string &error);
+// lane 1.9.8.10 (ennorath.stackable-kindof): `stackGroup`, when given, follows Ennorath's STACKABLE_n tokens (see stackableGroup)
+void parse(const RawTokens &raw, std::array<std::uint32_t, 7> &mask, std::string &error, int *stackGroup = nullptr);
 // lane BUILD-3: the template's KindOf set: its KindOf rows applied in order to one set (ThingTemplate::kindOfRows: a copied template's rows first, so `+X` / `-X`
 // edit the inherited set as retail's bit-string parse does on the copied value); a template without recorded rows parses its KindOf field
-void parseTemplate(const ThingTemplate &tt, std::array<std::uint32_t, 7> &mask, std::string &error);
+void parseTemplate(const ThingTemplate &tt, std::array<std::uint32_t, 7> &mask, std::string &error, int *stackGroup = nullptr);
+// Ennorath 1.9.8.10 (ennorath.stackable-kindof, PYSAGE 1.9.8.10 .wikisor 0x1270B96, the bit-string callback of the object's KindOf): a token
+// STACKABLE_1 .. STACKABLE_10 (case-insensitive prefix, an optional + / -) sets no bit but the template's stack group at ThingTemplate + 0x550:
+// a plain one sets it (the first plain name of a line still clears the set), +n sets it, -n clears it when it is n; a line's first plain other
+// name or NONE clears the group. 0 with the feature off or without such a token. What the group does (the hero bar's counted slot) is not
+// ported yet (S-8037)
+int stackableGroup(const ThingTemplate &tt);
 } // namespace KindOfTokens

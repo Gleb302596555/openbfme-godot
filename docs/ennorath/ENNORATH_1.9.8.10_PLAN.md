@@ -49,6 +49,15 @@ INI 1.9.8.9 / 1.9.8.10 (`attributemodifier.ini`, `attributemodifier.inc`, `exper
 4. Сравнить старые секции 1.9.8.7 и 1.9.8.10 (нужна копия `game.dat` 1.9.8.7 с песочниц): изменённые — отдельные задачи.
 5. Документы: PROCESS §1, README, ENNORATH_EXE.md переходят на 1.9.8.10.
 
+Состояние этапа 0 (2026-12-14, ветка `agent/claude/ennorath-1910`): пункты 1, 2, 3 и 5 сделаны. Оверлей на ПК обновлён (старые файлы в
+`workspace/backups/ennorath-1.9.8.7`, запись пакета `openbfme-aio.json` называет `game.dat` 1.9.8.10), на sb3 — `/content/game_assets/bfme_assets/Ennorath-1.9.8.10`.
+Профиль `e431182c…` включает фичи 1.9.8.7 и шесть читателей полей: `ennorath.decommission-value`, `ennorath.real-experience`,
+`ennorath.experience-level-awards`, `ennorath.stackable-kindof`, `ennorath.stackable-modifiers` (поле `IsStackable` / `MaxStacks` в ModifierList — его не было в
+списке выше, нашлось при загрузке), `ennorath.resource-production` (с ним и `UNITS_PRODUCTION`, номер 29). Где они в `game.dat` — ENNORATH_EXE.md.
+Значения читаются, но ничего не делают: стоп S-8037 (этап 2). Тесты: `test_ennorath1910_stage0.cpp`; мод 1.9.8.10 грузится без ошибок
+(21 сценарий `test_ennorath_scenarios.cpp` проходит). Тесты на данных мода берут профиль из записи пакета (`retailtest::recordedEngineEdits`).
+Пункт 4 ждёт `game.dat` 1.9.8.7: его копии нет ни на ПК, ни на Диске.
+
 **Этап 1 — карта секций (Claude).** `tools/mod/pysage_dump.py` по каждой группе, хуки в ретейл-код, привязка к пунктам заметки — новые строки
 [ENNORATH_EXE.md](ENNORATH_EXE.md). Из карты — узкие задачи Local (по одной группе, с досье).
 

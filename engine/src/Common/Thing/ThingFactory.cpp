@@ -4,6 +4,7 @@
 #include "Common/Thing/ThingFactory.h"
 #include "Common/AsciiString.h"
 #include "Common/INIException.h"
+#include "Common/ModEngineFeatures.h"
 #include "Common/Thing/KindOfTokens.h"
 
 #include "GameLogic/SkirmishAI/SkirmishAIData.h"
@@ -194,12 +195,38 @@ void ThingFactory::buildTables(bool bfme1)
 		m_objectRows.push_back({nullptr, nullptr, nullptr, 0});
 	}
 
+	// Ennorath 1.9.8.10's object table (PYSAGE 1.9.8.10 .wikisor 0x1271650, the table RW 0x73BDF5 / 0x73BEFC / 0x73BF50 / 0x73C143 / 0x73E8CA
+	// point at): retail's rows, then DecommissionValue (.wikisor 0x1272240: INI::parseInt RW 0x42EC5E into ThingTemplate + 0x654). Chosen per
+	// parse (objectFieldParse / buildFieldParse), so a factory built before the profile is active still reads it
+	if (!seen.count("DecommissionValue"))
+	{
+		auto b = std::make_unique<FieldBinding>();
+		b->factory = this;
+		b->slot = m_slotNames.size();
+		b->name = "DecommissionValue";
+		b->sem = S_Int;
+		m_slotIndex.emplace(b->name, b->slot);
+		m_slotNames.push_back(b->name);
+		m_ennorathObjectRows.assign(m_objectRows.begin(), m_objectRows.end() - 1);
+		m_ennorathObjectRows.push_back({ b->name.c_str(), &ThingFactory::parseField, b.get(), 0 });
+		m_ennorathObjectRows.push_back({ nullptr, nullptr, nullptr, 0 });
+		m_bindings.push_back(std::move(b));
+	}
+}
+
+const FieldParse *ThingFactory::objectFieldParse() const
+{
+	if (!m_ennorathObjectRows.empty() && ModEngineFeatures::has(ModEngineFeature::EnnorathDecommissionValue))
+	{
+		return m_ennorathObjectRows.data();
+	}
+	return m_objectRows.data();
 }
 
 void ThingFactory::buildFieldParse(MultiIniFieldParse &p) const
 {
 	// RW 0x73C13C: object table extra 0, audio table extra 0x124
-	p.add(m_objectRows.data(), m_grammar.data().objectTable.extra);
+	p.add(objectFieldParse(), m_grammar.data().objectTable.extra);
 	p.add(m_audioRows.data(), m_grammar.data().audioTable.extra);
 }
 

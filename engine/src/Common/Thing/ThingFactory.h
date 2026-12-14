@@ -107,7 +107,8 @@ public:
 	const RwGrammar &grammar() const { return m_grammar; }
 
 	// the single-table form of the object table, for the module-editing keywords' re-entry
-	const FieldParse *objectFieldParse() const { return m_objectRows.data(); }
+	// the object table in force: retail's, or with ennorath.decommission-value the 1.9.8.10 table (PYSAGE .wikisor 0x1271650) with its row
+	const FieldParse *objectFieldParse() const;
 	// object table (extra 0) + audio table (extra 0x124), RW 0x73C13C
 	void buildFieldParse(MultiIniFieldParse &p) const;
 
@@ -152,6 +153,7 @@ private:
 	std::unordered_map<std::string, size_t> m_slotIndex; ///< m_slotNames' name -> slot (ThingTemplate::findField)
 	std::vector<std::unique_ptr<FieldBinding>> m_bindings;
 	std::vector<FieldParse> m_objectRows;
+	std::vector<FieldParse> m_ennorathObjectRows; ///< m_objectRows plus DecommissionValue (ennorath.decommission-value)
 	std::vector<FieldParse> m_audioRows;
 	std::map<std::string, size_t> m_rawFieldCounts;
 	std::vector<DefinitionRecord> m_definitions;

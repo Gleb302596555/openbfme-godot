@@ -122,6 +122,8 @@ TEST_CASE("ENNORATH Gondor: the mounted spellbook resolves all twelve purchase s
 		return;
 	}
 	EnnorathWorld loaded;
+	retailtest::RecordedProfile profile(install); // the package's game.dat profile (openbfme-aio.json engine_edits) while the mod loads and plays
+	REQUIRE_MESSAGE(profile.error.empty(), profile.error);
 	REQUIRE_MESSAGE(loaded.load(install), loaded.error);
 	RetailObjectWorld &world = *loaded.world;
 	auto context = world.enterContext();
@@ -232,6 +234,8 @@ TEST_CASE("ENNORATH Gondor: every reached command set, button and object is in t
 	std::ifstream in(expectedPath);
 	REQUIRE_MESSAGE(in.good(), expectedPath);
 	EnnorathWorld loaded;
+	retailtest::RecordedProfile profile(install); // the package's game.dat profile (openbfme-aio.json engine_edits) while the mod loads and plays
+	REQUIRE_MESSAGE(profile.error.empty(), profile.error);
 	REQUIRE_MESSAGE(loaded.load(install), loaded.error);
 	RetailObjectWorld &world = *loaded.world;
 	auto context = world.enterContext();
@@ -307,6 +311,8 @@ TEST_CASE("ENNORATH: the mod's own HUD movies keep retail's stage mapping")
 		return;
 	}
 	EnnorathWorld loaded;
+	retailtest::RecordedProfile profile(install); // the package's game.dat profile (openbfme-aio.json engine_edits) while the mod loads and plays
+	REQUIRE_MESSAGE(profile.error.empty(), profile.error);
 	REQUIRE_MESSAGE(loaded.load(install), loaded.error);
 	MESSAGE("palantir.apt from " << loaded.merged.getArchiveFilenameForFile("palantir.apt") << ", spellstore.apt from " << loaded.merged.getArchiveFilenameForFile("spellstore.apt"));
 	CHECK(InGameHud::movieIsModAuthored(loaded.merged, "palantir"));

@@ -455,6 +455,8 @@ TEST_CASE("ENNORATH Arnor: the mounted spellbook resolves all twelve purchase sc
 	ModMountOptions options;
 	options.rotwkInstallRoot = env("ROTWK_INSTALL");
 	options.md5CachePath = (fs::temp_directory_path() / "openbfme-ennorath-arnor-md5.tsv").u8string();
+	retailtest::RecordedProfile profile(install); // the package's game.dat profile (openbfme-aio.json engine_edits) while the mod loads and plays
+	REQUIRE_MESSAGE(profile.error.empty(), profile.error);
 	const ModMountReport mount = MountInstallOverlay(merged, retail, install, options);
 	REQUIRE_MESSAGE(mount.ok, joined(mount.errors));
 	RetailObjectWorld world(merged);
@@ -544,6 +546,8 @@ TEST_CASE("ENNORATH Arnor: powers are purchased and cast through the message pat
 	ModMountOptions options;
 	options.rotwkInstallRoot = env("ROTWK_INSTALL");
 	options.md5CachePath = (fs::temp_directory_path() / "openbfme-ennorath-arnor-md5.tsv").u8string();
+	retailtest::RecordedProfile profile(install); // the package's game.dat profile (openbfme-aio.json engine_edits) while the mod loads and plays
+	REQUIRE_MESSAGE(profile.error.empty(), profile.error);
 	const ModMountReport mount = MountInstallOverlay(merged, retail, install, options);
 	REQUIRE_MESSAGE(mount.ok, joined(mount.errors));
 	RetailObjectWorld world(merged);

@@ -26,6 +26,20 @@ struct Mount
 
 // Pure 2.01 = RotWK 2.01 archives (first) + BFME2 1.06 archives. nullptr if the install variables are unset.
 Mount *pureMount();
+// the game binaries a mod package records (openbfme-aio.json beside the install folder, "engine_edits": "<name>: game.dat md5 <md5>", as the
+// launcher passes them with --mod-engine): the md5s, none for an older package or a sandbox layout without the record (the mod then runs
+// without a ModEngineFeatures profile)
+std::vector<std::string> recordedEngineEdits(const std::string &installFolder);
+// the recorded profile on for a scope (a test case that mounts the mod itself), retail again after it; `error` names an unknown game binary
+struct RecordedProfile
+{
+	explicit RecordedProfile(const std::string &installFolder);
+	~RecordedProfile();
+	RecordedProfile(const RecordedProfile &) = delete;
+	RecordedProfile &operator=(const RecordedProfile &) = delete;
+	bool on = false;
+	std::string error;
+};
 // A second, unshared pure-2.01 mount: for tests that inject generated archives so they stay out of the shared corpus.
 std::unique_ptr<Mount> freshPureMount();
 // BFME2 1.06 archives only (asset.dat oracle). nullptr if BFME2_INSTALL is unset.

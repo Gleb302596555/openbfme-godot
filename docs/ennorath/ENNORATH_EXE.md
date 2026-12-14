@@ -10,6 +10,20 @@ retail site, `PYSAGE 1.9.8.5 .<section> 0x…` the patched code. How it was read
 `jmp` / `call` targets that land in each new section, and the disassembly of both sides (`tools/mod/rw.py dis` on each file). The 1.9.8.4
 binary is gone (the owner's `RotWK/` folder was replaced), so an edit's version is taken from the patch note, not from a diff.
 
+## 1.9.8.8 .. 1.9.8.10 edits (patch note sections 1.9.8.8, 1.9.8.9 and 1.9.8.10; game.dat md5 `e431182cb019e3cf5f98b7a2dfdebec5`, 2026-12-13)
+
+Profile «Ennorath 1.9.8.10 game.dat» (`ModEngineFeatures.cpp`): the 1.9.8.7 features plus the stage-0 readers of the INI fields 1.9.8.8 added
+(docs/ennorath/ENNORATH_1.9.8.10_PLAN.md; what they do: S-8037). The new code lives mostly in the 3.5 MB `.wikisor` section (not only wiki data):
+
+| Field / name | Where (PYSAGE 1.9.8.10) | Read as | Feature |
+|---|---|---|---|
+| Object `DecommissionValue` | `.wikisor` 0x1272240 (object table 0x1271650, used at RW 0x73BDF5 / 0x73BEFC / 0x73BF50 / 0x73C143 / 0x73E8CA) | INI::parseInt -> ThingTemplate + 0x654 | `ennorath.decommission-value` |
+| ExperienceLevel `RequiredExperience` / `ExperienceAward` | `.wikisor` 0x1270AD7 (level table 0x14ADC48 at RW 0x68A9FA / 0x68AA52) | a real (',' reads as '.', not above 0 or above 2147483520 = 0) | `ennorath.real-experience` |
+| ExperienceLevel `SkillPointsAward` / `BountyAwardMul` / `DecommissionAwardMul` | `.wikisor` 0x1270CD8 / 0x1270D11 / 0x14449C6, side record 0x12709BD | the same real | `ennorath.experience-level-awards` |
+| KindOf `STACKABLE_1` .. `STACKABLE_10` | `.wikisor` 0x1270B96 (the object's KindOf callback) | a stack group at ThingTemplate + 0x550, no bit | `ennorath.stackable-kindof` |
+| ModifierList `IsStackable` / `MaxStacks` | `.wikisor` 0x1270F67 / 0x1270FA2 (list table 0x1272920 at RW 0x806332), side record 0x1270A80 | bool; int, not above 0 = 1 | `ennorath.stackable-modifiers` |
+| modifiers `RESOURCE_PRODUCTION` (28) / `UNITS_PRODUCTION` (29) | `.prodsp` 0xF40008 (at RW 0x804CB3); multiplied in at RW 0x883C4D / 0x88559E / 0x89DC44 / 0x8A4622 (28) and RW 0x8A1ED6 (29) | type names | `ennorath.resource-production` |
+
 ## 1.9.8.6 / 1.9.8.7 edits (patch note sections 1.9.8.6 and 1.9.8.7; one game.dat, md5 `f222b925edf2a9553e574ad8445f2841`, 2026-11-22)
 
 Profile «Ennorath 1.9.8.7 game.dat» (`ModEngineFeatures.cpp`): until these are rebuilt it turns on the 1.9.8.5 features. Against 1.9.8.5 the mod's

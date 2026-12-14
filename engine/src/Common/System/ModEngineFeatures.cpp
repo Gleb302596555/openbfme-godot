@@ -70,6 +70,12 @@ const char *ModEngineFeatures::name(ModEngineFeature f)
 	case F::EnnorathCantEarnPowerPoints: return "ennorath.cant-earn-powerpoints";
 	case F::EnnorathToggleMountedZeroSpeed: return "ennorath.toggle-mounted-zero-speed";
 	case F::EnnorathGarrisonHeroSurvive: return "ennorath.garrison-hero-survive";
+	case F::EnnorathDecommissionValue: return "ennorath.decommission-value";
+	case F::EnnorathRealExperience: return "ennorath.real-experience";
+	case F::EnnorathExperienceLevelAwards: return "ennorath.experience-level-awards";
+	case F::EnnorathStackableKindOf: return "ennorath.stackable-kindof";
+	case F::EnnorathResourceProduction: return "ennorath.resource-production";
+	case F::EnnorathStackableModifiers: return "ennorath.stackable-modifiers";
 	case F::Count: break;
 	}
 	return "?";
@@ -134,6 +140,26 @@ const std::vector<ModEngineFeatures::Profile> &ModEngineFeatures::knownBinaries(
 			"builder camera on-screen check, builder click sound, workers out of builder hotkey; .wmfeat: PortraitUpgrade, FilteredHordeRespawnBehavior, "
 			"CANT_EARN_POWERPOINTS, ToggleMounted at speed 0, garrison hero survival; 127 factions and >2 builders have no limit in OpenBFME); not yet "
 			"(docs/ennorath/ENNORATH_EXE.md): the 1.9.8.5 edits still open there (.ressort S-1913 / S-3401; .fxrate 30/60 FPS left out by decision)" },
+		// Ennorath 1.9.8.10 (2026-12-13; the patch note's 1.9.8.8 .. 1.9.8.10, md5 e431182c...): the 1.9.8.7 sections stay, plus 41 new ones
+		// (docs/ennorath/ENNORATH_1.9.8.10_PLAN.md). Stage 0 (owner 2026-12-13: stages in order): the 1.9.8.7 features and the new INI fields read.
+		{ "e431182cb019e3cf5f98b7a2dfdebec5", "Ennorath 1.9.8.10 game.dat",
+			{ F::Patch202HoldGroundKeepsMove, F::EnnorathMiddleClickCamera, F::EnnorathEvacuateContainers,
+			  F::EnnorathOptionsPages, F::EnnorathOptionHotkeys, F::EnnorathOnlineDelayFix, F::EnnorathLobbyMapSearch, F::EnnorathChatMute,
+			  F::EnnorathObserverCommandRange, F::EnnorathCommandSet64, F::EnnorathUpgrades5120, F::Patch202BuildingLimitCountsPhantoms,
+			  F::EnnorathSpellStoreDelay, F::EnnorathSelectAllBuildings,
+			  F::EnnorathReplayControls, F::EnnorathWotr8Players, F::EnnorathChatClipboard,
+			  F::EnnorathOptionHotkeys1987, F::EnnorathBuilderFixes, F::EnnorathPortraitUpgrade,
+			  F::EnnorathFilteredHordeRespawn, F::EnnorathCantEarnPowerPoints, F::EnnorathToggleMountedZeroSpeed,
+			  F::EnnorathGarrisonHeroSurvive,
+			  F::EnnorathDecommissionValue, F::EnnorathRealExperience, F::EnnorathExperienceLevelAwards, F::EnnorathStackableKindOf,
+			  F::EnnorathResourceProduction, F::EnnorathStackableModifiers },
+			"rebuilt: as Ennorath 1.9.8.7; the 1.9.8.8 INI fields are read (DecommissionValue, real RequiredExperience / ExperienceAward, "
+			"SkillPointsAward / BountyAwardMul / DecommissionAwardMul, KindOf STACKABLE_n, RESOURCE_PRODUCTION / UNITS_PRODUCTION, ModifierList IsStackable / MaxStacks) but do nothing yet "
+			"(S-8037); not yet (docs/ennorath/ENNORATH_1.9.8.10_PLAN.md stages 1..5): the 41 new sections (.combat, .xpdown / .xpcap / .lgxp / .fatalst / "
+			".fatalv2, .paycast / .paymore / .sealcst, .harvest, .prodsp's income / production hooks, .builtSe, .uprem, .sppause, .fwpolsh, .banbuy, "
+			".armyshr, .cmugrp, .msgroup, .groupui, .rtteam, .plrdisc, .dispopt, .opthelp, .allymap, .hkfix, the wiki); the window sections (.wndedge / "
+			".wndfit / .wndsize / .fullscr / .wndplay) are out of scope (OpenBFME's own window); the 1.9.8.5 edits still open (.ressort S-1913 / "
+			"S-3401; .fxrate 30/60 FPS left out by decision)" },
 		{ "f7ce90438eb50da4ce63804ba2688b6b", "RJ-RotWK launcher (a Qt program that starts the game, not a game binary)", {}, "" },
 		{ "243edd56bb09405626bb455a67b5aa46", "RJ-RotWK file.dat (the launcher's settings)", {}, "" },
 	};

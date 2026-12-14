@@ -5,10 +5,13 @@
 
 #include "Common/AsciiString.h"
 #include "Common/INIException.h"
+#include "Common/ModEngineFeatures.h"
 #include "Common/Upgrade.h"
 #include "GameClient/FXList.h"
 
 #include <cstddef>
+#include <iterator>
+#include <vector>
 
 thread_local ExperienceLevelSystem *TheExperienceLevelSystem = nullptr; // SMOOTH-1: per thread (the world context of each thread, RetailObjectWorld::ContextScope)
 
@@ -143,6 +146,78 @@ void parseTintColor(INI *ini, void *instance, void *store, const void *userData)
 	INI::parseRGBColor(ini, instance, store, userData);
 }
 
+// PYSAGE 1.9.8.10 .wikisor 0x1270AD7 (Ennorath's real reader): the token (RW 0x42DC9F, missing = error); a token that is not a macro ('#'),
+// shorter than 63 characters and holding a ',' is read with every ',' as '.'; then INI::scanReal (RW 0x42EAAD); a value not above 0, above
+// 2147483520 (.wikisor 0x1271200) or NaN reads 0
+float scanEnnorathReal(INI *ini)
+{
+	const char *tok = ini->getNextToken();
+	char buf[0x40];
+	if (tok[0] != '#')
+	{
+		bool comma = false;
+		size_t n = 0;
+		for (; tok[n]; ++n)
+		{
+			if (n == 0x3F)
+			{
+				break;
+			}
+			comma |= tok[n] == ',';
+		}
+		if (comma && !tok[n])
+		{
+			for (size_t i = 0; i < n; ++i)
+			{
+				buf[i] = tok[i] == ',' ? '.' : tok[i];
+			}
+			buf[n] = 0;
+			tok = buf;
+		}
+	}
+	const float v = ini->scanReal(tok);
+	if (!(v > 0.0f))
+	{
+		return 0.0f;
+	}
+	return v > 2147483520.0f ? 0.0f : v;
+}
+
+// ennorath.real-experience: the real into the level's real and, truncated, into its integer (the readers are still retail's: S-8037)
+void parseRealRequiredExperience(INI *ini, void *instance, void *, const void *)
+{
+	ExperienceLevelTemplate *level = static_cast<ExperienceLevelTemplate *>(instance);
+	level->m_requiredExperienceReal = scanEnnorathReal(ini);
+	level->m_requiredExperience = (int)level->m_requiredExperienceReal;
+}
+
+void parseRealExperienceAward(INI *ini, void *instance, void *, const void *)
+{
+	ExperienceLevelTemplate *level = static_cast<ExperienceLevelTemplate *>(instance);
+	level->m_experienceAwardReal = scanEnnorathReal(ini);
+	level->m_experienceAward = (int)level->m_experienceAwardReal;
+}
+
+// ennorath.experience-level-awards (.wikisor 0x1270CD8 / 0x1270D11 / 0x14449C6)
+void parseSkillPointsAward(INI *ini, void *instance, void *, const void *)
+{
+	ExperienceLevelTemplate *level = static_cast<ExperienceLevelTemplate *>(instance);
+	level->m_skillPointsAward = scanEnnorathReal(ini);
+	level->m_hasSkillPointsAward = true;
+}
+
+void parseBountyAwardMul(INI *ini, void *instance, void *, const void *)
+{
+	ExperienceLevelTemplate *level = static_cast<ExperienceLevelTemplate *>(instance);
+	level->m_bountyAwardMul = scanEnnorathReal(ini);
+	level->m_hasBountyAwardMul = true;
+}
+
+void parseDecommissionAwardMul(INI *ini, void *instance, void *, const void *)
+{
+	static_cast<ExperienceLevelTemplate *>(instance)->m_decommissionAwardMul = scanEnnorathReal(ini);
+}
+
 #define EL_OFF(f) (int)offsetof(ExperienceLevelTemplate, f)
 // RW 0xC11BF0 (22 rows, in the binary's order)
 const FieldParse kLevelFieldParse[] = {
@@ -170,6 +245,33 @@ const FieldParse kLevelFieldParse[] = {
 	{ "MultiPlayerOnly", INI::parseBool, nullptr, EL_OFF(m_multiPlayerOnly) },
 	{ nullptr, nullptr, nullptr, 0 },
 };
+
+// Ennorath 1.9.8.10's ExperienceLevel table (PYSAGE 1.9.8.10 .wikisor 0x14ADC48, pushed at RW 0x68A9FA / 0x68AA52 in place of RW 0xC11BF0): the 22
+// rows with the two experience rows read as reals, then SkillPointsAward, BountyAwardMul, DecommissionAwardMul
+const std::vector<FieldParse> &ennorathLevelFieldParse()
+{
+	static const std::vector<FieldParse> rows = [] {
+		std::vector<FieldParse> r(std::begin(kLevelFieldParse), std::end(kLevelFieldParse) - 1);
+		r[0] = { "RequiredExperience", parseRealRequiredExperience, nullptr, 0 };
+		r[1] = { "ExperienceAward", parseRealExperienceAward, nullptr, 0 };
+		r.push_back({ "SkillPointsAward", parseSkillPointsAward, nullptr, 0 });
+		r.push_back({ "BountyAwardMul", parseBountyAwardMul, nullptr, 0 });
+		r.push_back({ "DecommissionAwardMul", parseDecommissionAwardMul, nullptr, 0 });
+		r.push_back({ nullptr, nullptr, nullptr, 0 });
+		return r;
+	}();
+	return rows;
+}
+
+// the table in force: the 1.9.8.10 rows under either feature (its one profile turns both on)
+const FieldParse *levelFieldParse()
+{
+	if (ModEngineFeatures::has(ModEngineFeature::EnnorathRealExperience) || ModEngineFeatures::has(ModEngineFeature::EnnorathExperienceLevelAwards))
+	{
+		return ennorathLevelFieldParse().data();
+	}
+	return kLevelFieldParse;
+}
 #undef EL_OFF
 
 // RW 0x6898E3: every remaining token is a real, appended
@@ -206,7 +308,7 @@ const ExperienceLevelTemplate *ExperienceLevelTemplate::getFinal() const
 
 const FieldParse *ExperienceLevelTemplate::getFieldParse()
 {
-	return kLevelFieldParse;
+	return levelFieldParse();
 }
 
 ExperienceLevelSystem::ExperienceLevelSystem()
@@ -261,7 +363,7 @@ void ExperienceLevelSystem::parseExperienceLevel(INI *ini)
 		}
 		auto copy = std::make_unique<ExperienceLevelTemplate>(*base);
 		copy->m_override = nullptr;
-		ini->initFromINI(copy.get(), kLevelFieldParse);
+		ini->initFromINI(copy.get(), levelFieldParse());
 		base->m_override = copy.get();
 		m_overrides.push_back(std::move(copy));
 		return;
@@ -272,7 +374,7 @@ void ExperienceLevelSystem::parseExperienceLevel(INI *ini)
 	}
 	auto level = std::make_unique<ExperienceLevelTemplate>();
 	level->m_name = name;
-	ini->initFromINI(level.get(), kLevelFieldParse);
+	ini->initFromINI(level.get(), levelFieldParse());
 	const ExperienceLevelTemplate *p = level.get();
 	auto ins = m_byName.emplace(name, p);
 	if (!ins.second)

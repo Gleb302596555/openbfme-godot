@@ -88,6 +88,19 @@ struct ExperienceLevelTemplate
 	bool m_multiPlayerOnly = false;                      // +0x102
 	int m_emotionType = -1;                              // +0x104
 
+	// Ennorath 1.9.8.10 (read under its profile; what they do is not ported yet, S-8037):
+	// ennorath.real-experience: RequiredExperience / ExperienceAward are reals at +0x18 / +0x1C (PYSAGE 1.9.8.10 .wikisor 0x1270AD7); the reals are
+	// kept here and the integers above hold them truncated toward zero for the readers that are still retail's
+	float m_requiredExperienceReal = 0.0f;
+	float m_experienceAwardReal = 0.0f;
+	// ennorath.experience-level-awards: the mod's side record of a level (.wikisor 0x12709BD, keyed by the level's name key at +0x14; defaults
+	// 0x12709E1: skill points 0 unset, bounty multiplier 1.0 unset, 0x14449B4: decommission multiplier 1.0)
+	float m_skillPointsAward = 0.0f;                     ///< SkillPointsAward (.wikisor 0x1270CD8, entry + 8, flag + 0x10)
+	bool m_hasSkillPointsAward = false;
+	float m_bountyAwardMul = 1.0f;                       ///< BountyAwardMul (.wikisor 0x1270D11, entry + 0xC, flag + 0x11)
+	bool m_hasBountyAwardMul = false;
+	float m_decommissionAwardMul = 1.0f;                 ///< DecommissionAwardMul (.wikisor 0x14449C6, entry + 0x14)
+
 	ExperienceLevelTemplate *m_override = nullptr;       ///< RW +4 (the map.ini override, owned by the system)
 	unsigned m_skippedUpgradeNames = 0;                  ///< Upgrades names that are not upgrades (RW skips them silently)
 

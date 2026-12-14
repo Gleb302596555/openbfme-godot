@@ -2,6 +2,7 @@
 
 #include "RetailTestMount.h"
 
+#include "Common/ModEngineFeatures.h"
 #include "Common/ModMount.h"
 #include "Common/RetailArchivePolicy.h"
 #include "GameEngineDevice/Win32Device/Common/Win32BIGFileSystem.h"
@@ -9,7 +10,10 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <regex>
+#include <sstream>
 
 #ifndef OPENBFME_TEST_DATA_DIR
 #define OPENBFME_TEST_DATA_DIR "tests/data"
@@ -80,11 +84,46 @@ std::unique_ptr<Mount> build(const std::vector<std::pair<std::string, std::strin
 			}
 			m->fs.reset();
 		}
+		else
+		{
+			// the package's engine profile, for the whole process as the overlay (the sweep's process is the mod's)
+			const std::vector<std::string> edits = recordedEngineEdits(overlay);
+			std::string profileError;
+			if (!edits.empty() && !ModEngineFeatures::activate(edits, &profileError))
+			{
+				m->error = "the sweep's overlay names an unknown game binary: " + profileError + "\n";
+				m->fs.reset();
+			}
+		}
 	}
 	return m;
 }
 
 } // namespace
+
+std::vector<std::string> recordedEngineEdits(const std::string &installFolder)
+{
+	std::vector<std::string> out;
+	std::filesystem::path folder = std::filesystem::u8path(installFolder);
+	if (!folder.has_filename())
+	{
+		folder = folder.parent_path(); // "install/"
+	}
+	std::ifstream in(folder.parent_path() / "openbfme-aio.json", std::ios::binary);
+	if (!in)
+	{
+		return out;
+	}
+	std::stringstream text;
+	text << in.rdbuf();
+	const std::string json = text.str();
+	static const std::regex md5(" md5 ([0-9a-fA-F]{32})\"");
+	for (std::sregex_iterator it(json.begin(), json.end(), md5), end; it != end; ++it)
+	{
+		out.push_back((*it)[1].str());
+	}
+	return out;
+}
 
 Mount *pureMount()
 {
@@ -194,6 +233,23 @@ void printSkip(const char *testName)
 		std::printf("SKIP: %s needs ROTWK_INSTALL and BFME2_INSTALL (retail files); not run\n", testName);
 	}
 	std::fflush(stdout);
+}
+
+RecordedProfile::RecordedProfile(const std::string &installFolder)
+{
+	const std::vector<std::string> edits = recordedEngineEdits(installFolder);
+	if (!edits.empty())
+	{
+		on = ModEngineFeatures::activate(edits, &error);
+	}
+}
+
+RecordedProfile::~RecordedProfile()
+{
+	if (on)
+	{
+		ModEngineFeatures::reset();
+	}
 }
 
 } // namespace retailtest

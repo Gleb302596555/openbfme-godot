@@ -43,6 +43,8 @@ TEST_CASE("modgap2 Ennorath builder: a worker ordered behind itself turns to its
     ModMountOptions modOptions;
     modOptions.rotwkInstallRoot = rotwk;
     modOptions.md5CachePath = retailOptions.md5CachePath;
+    retailtest::RecordedProfile profile(mod); // the package's game.dat profile (openbfme-aio.json engine_edits) while the mod loads and plays
+    REQUIRE_MESSAGE(profile.error.empty(), profile.error);
     const ModMountReport mounted = MountInstallOverlay(*merged.fs, retail, mod, modOptions);
     REQUIRE_MESSAGE(mounted.ok, "Ennorath overlay mount failed");
     hudtest::SharedWorld shared;

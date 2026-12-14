@@ -62,6 +62,9 @@ enum AttributeModifierType
 	ATTRIBUTE_PRODUCTION_UNIT = 29,
 	ATTRIBUTE_PRODUCTION_UPGRADE = 30,
 	ATTRIBUTE_PRODUCTION_CONSTRUCTION = 31
+	// Ennorath 1.9.8.10's types (ennorath.resource-production, PYSAGE 1.9.8.10 .prodsp 0xF40008; parsed only with the feature): RESOURCE_PRODUCTION = 28
+	// (.prodsp 0xF400A9 multiplies it into the PRODUCTION product at RW 0x883C4D / 0x88559E / 0x89DC44 / 0x8A4622), UNITS_PRODUCTION = 29 (.prodsp
+	// 0xF400FB at RW 0x8A1ED6); not applied yet (S-8037)
 };
 extern const char *const TheAttributeModifierTypeNames[]; ///< RW 0xDA6D28, 28 names
 extern const char *const TheAntiCategoryNames[]; ///< RW 0xD9FA40, the 15 category names (GameLogic/WeaponNames.cpp)
@@ -97,6 +100,10 @@ struct ModifierListTemplate
 	bool m_multiLevelFX = false;                              // +0xD0
 	bool m_replaceInCategoryIfLongest = false;                // +0xD2
 	bool m_ignoreIfAnticategoryActive = false;                // +0xD3
+	// Ennorath 1.9.8.10 (ennorath.stackable-modifiers; read, not applied yet: S-8037): the mod's side record of a list (PYSAGE 1.9.8.10 .wikisor
+	// 0x1270A80, keyed by the list's name key at +0x14; defaults 0x1270AB9: MaxStacks 1, IsStackable no), kept on the template here
+	bool m_isStackable = false; ///< IsStackable (.wikisor 0x1270F67: INI::parseBool, entry + 0xC)
+	int m_maxStacks = 1;        ///< MaxStacks (.wikisor 0x1270FA2: INI::parseInt, a value not above 0 is 1, entry + 8)
 	// lane HDPERF-1 (performance, no retail field): bit t set when m_modifiers holds a modifier of type t (the parser keeps it), so a pool's sum / product
 	// passes over a list that cannot answer without walking it; value() answers false for those types either way
 	std::uint32_t m_typeMask = 0;

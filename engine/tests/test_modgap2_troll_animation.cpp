@@ -40,6 +40,8 @@ TEST_CASE("modgap2 Ennorath P-16: trace the cave troll's moving animation")
     ModMountOptions modOptions;
     modOptions.rotwkInstallRoot = rotwk;
     modOptions.md5CachePath = retailOptions.md5CachePath;
+    retailtest::RecordedProfile profile(mod); // the package's game.dat profile (openbfme-aio.json engine_edits) while the mod loads and plays
+    REQUIRE_MESSAGE(profile.error.empty(), profile.error);
     const ModMountReport mounted = MountInstallOverlay(*merged.fs, retail, mod, modOptions);
     REQUIRE_MESSAGE(mounted.ok, "Ennorath overlay mount failed");
     hudtest::SharedWorld shared;
@@ -137,6 +139,8 @@ TEST_CASE("modgap2 Ennorath P-30: Gondor horde members animate while moving")
     merged.fs = std::make_unique<Win32BIGFileSystem>();
     ModMountOptions modOptions;
     modOptions.rotwkInstallRoot = rotwk; modOptions.md5CachePath = options.md5CachePath;
+    retailtest::RecordedProfile profile(mod); // the package's game.dat profile (openbfme-aio.json engine_edits) while the mod loads and plays
+    REQUIRE_MESSAGE(profile.error.empty(), profile.error);
     REQUIRE(MountInstallOverlay(*merged.fs, retail, mod, modOptions).ok);
     hudtest::SharedWorld shared;
     shared.mount = &merged;

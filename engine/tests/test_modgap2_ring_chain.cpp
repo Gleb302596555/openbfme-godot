@@ -36,6 +36,8 @@ TEST_CASE("modgap2 Ennorath P-14: ring delivery then the white upgrade transform
     ModMountOptions modOptions;
     modOptions.rotwkInstallRoot = rotwk;
     modOptions.md5CachePath = options.md5CachePath;
+    retailtest::RecordedProfile profile(mod); // the package's game.dat profile (openbfme-aio.json engine_edits) while the mod loads and plays
+    REQUIRE_MESSAGE(profile.error.empty(), profile.error);
     const ModMountReport mounted = MountInstallOverlay(*merged.fs, retail, mod, modOptions);
     REQUIRE_MESSAGE(mounted.ok, "Ennorath overlay mount failed");
     hudtest::SharedWorld shared;

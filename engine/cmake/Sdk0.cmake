@@ -9,4 +9,5 @@ set(OPENBFME_SDK0_TESTS
     tests/test_sdk0_packs.cpp
     tests/test_sdk1_packs.cpp
     tests/test_mods3_engine.cpp
+    tests/test_ennorath1910_stage0.cpp
 )

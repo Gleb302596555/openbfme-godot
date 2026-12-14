@@ -1,8 +1,9 @@
-// Ennorath scenarios: RotWK + BFME2 + the player's own Ennorath overlay, loaded once for the process (as hudtest::shared() the retail world), in an Arena of real data. GPL-3.0.
+﻿// Ennorath scenarios: RotWK + BFME2 + the player's own Ennorath overlay, loaded once for the process (as hudtest::shared() the retail world), in an Arena of real data. GPL-3.0.
 // The expected values of a scenario come from the mod's INI (name the file in a comment), never from the port. The mod stays outside the repository (PLAN rule 6).
 #pragma once
 #include "doctest.h"
 #include "StructureArena.h"
+#include "Common/ModEngineFeatures.h"
 #include "Common/ModMount.h"
 #include "Common/RetailArchivePolicy.h"
 
@@ -32,6 +33,16 @@ inline LoadedWorld &loadedWorld()
 struct World
 {
 	std::string rotwk = env("ROTWK_INSTALL"), bfme2 = env("BFME2_INSTALL"), mod = env("OPENBFME_ENNORATH_INSTALL");
+	// the package's engine profile is on while a case runs (parsers and modules ask ModEngineFeatures), off again after it: the process's other
+	// tests stay retail
+	bool profileOn = false;
+	~World()
+	{
+		if (profileOn)
+		{
+			ModEngineFeatures::reset();
+		}
+	}
 	Win32BIGFileSystem &pure = loadedWorld().pure;
 	retailtest::Mount &merged = loadedWorld().merged;
 	hudtest::SharedWorld &shared = loadedWorld().shared;
@@ -62,6 +73,13 @@ struct World
 			retailtest::printSkip((std::string(what) + " (set ROTWK_INSTALL, BFME2_INSTALL, OPENBFME_ENNORATH_INSTALL)").c_str());
 			return false;
 		}
+		const std::vector<std::string> edits = retailtest::recordedEngineEdits(mod);
+		if (!edits.empty())
+		{
+			std::string profileError;
+			REQUIRE_MESSAGE(ModEngineFeatures::activate(edits, &profileError), profileError);
+			profileOn = true;
+		}
 		if (loadedWorld().loaded)
 		{
 			context = shared.world->enterContext();
@@ -91,7 +109,15 @@ struct World
 			const auto loadContext = shared.world->enterContext();
 			REQUIRE_MESSAGE(shared.world->load(&err), err);
 		}
-		REQUIRE(shared.world->report().errors.empty());
+		{
+			std::string listed; // the load's errors (the first 20), so a failed load names what the mod's data needs
+			const auto &errors = shared.world->report().errors;
+			for (size_t i = 0; i < errors.size() && i < 20; ++i)
+			{
+				listed += "\n  " + errors[i].file + ": " + errors[i].message;
+			}
+			REQUIRE_MESSAGE(errors.empty(), errors.size() << " load errors:" << listed);
+		}
 		loadedWorld().loaded = true;
 		context = shared.world->enterContext();
 		return true;

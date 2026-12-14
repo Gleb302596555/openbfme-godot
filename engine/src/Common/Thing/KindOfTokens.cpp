@@ -143,11 +143,73 @@ int KindOfTokens::indexOf(std::string_view name)
 // a macro token (INI #define) expands to its whitespace separated words, each handled as a token, and a NONE inside a macro ends
 // that macro's words only; NONE clears the set and ends the whole list; the first plain name clears the set; +X / -X edit it; mixing
 // is an error. Unknown names are reported (retail's INI load would have thrown).
-void KindOfTokens::parse(const RawTokens &raw, std::array<std::uint32_t, 7> &mask, std::string &error)
+namespace
+{
+// .wikisor 0x1270BED .. 0x1270C1A: the number of a STACKABLE_1 .. STACKABLE_10 name (the prefix compared case-insensitively, .wikisor 0x1270981), else 0
+int stackableNumber(const std::string &name)
+{
+	static const char kPrefix[] = "STACKABLE_";
+	if (name.size() < 10 || AsciiStringUtil::compareNoCase(name.substr(0, 10), kPrefix) != 0)
+	{
+		return 0;
+	}
+	const std::string rest = name.substr(10);
+	if (rest == "10")
+	{
+		return 10;
+	}
+	return rest.size() == 1 && rest[0] >= '1' && rest[0] <= '9' ? rest[0] - '0' : 0;
+}
+} // namespace
+
+void KindOfTokens::parse(const RawTokens &raw, std::array<std::uint32_t, 7> &mask, std::string &error, int *stackGroup)
 {
 	bool sawNormal = false, sawPlusMinus = false;
+	// the object's KindOf is the only user of this parser (RW 0x65621C's callback is hooked for the parsed template only, .wikisor 0x1270BAD)
+	const bool stackable = ModEngineFeatures::has(ModEngineFeature::EnnorathStackableKindOf);
+	int unusedGroup = 0;
+	if (!stackGroup)
+	{
+		stackGroup = &unusedGroup;
+	}
 	// returns false when the list (or the macro's pieces) ends
 	auto handle = [&](const std::string &t) -> bool {
+		if (stackable)
+		{
+			const bool signedToken = !t.empty() && (t[0] == '+' || t[0] == '-');
+			if (const int n = stackableNumber(signedToken ? t.substr(1) : t))
+			{
+				if (signedToken ? !sawNormal : !sawPlusMinus) // else .wikisor 0x1270CB0: retail's callback, which reports the mix
+				{
+					if (!signedToken)
+					{
+						if (!sawNormal)
+						{
+							mask.fill(0); // .wikisor 0x1270C59: the first plain name clears the set
+						}
+						sawNormal = true;
+						*stackGroup = n;
+					}
+					else
+					{
+						sawPlusMinus = true;
+						if (t[0] == '+')
+						{
+							*stackGroup = n;
+						}
+						else if (*stackGroup == n)
+						{
+							*stackGroup = 0;
+						}
+					}
+					return true;
+				}
+			}
+			else if (!signedToken && ((!sawNormal && !sawPlusMinus) || AsciiStringUtil::compareNoCase(t, "NONE") == 0))
+			{
+				*stackGroup = 0; // .wikisor 0x1270C84 .. 0x1270CAA, then retail's callback
+			}
+		}
 		if (AsciiStringUtil::compareNoCase(t, "NONE") == 0)
 		{
 			if (sawNormal || sawPlusMinus)
@@ -236,14 +298,14 @@ void KindOfTokens::parse(const RawTokens &raw, std::array<std::uint32_t, 7> &mas
 	}
 }
 
-void KindOfTokens::parseTemplate(const ThingTemplate &tt, std::array<std::uint32_t, 7> &mask, std::string &error)
+void KindOfTokens::parseTemplate(const ThingTemplate &tt, std::array<std::uint32_t, 7> &mask, std::string &error, int *stackGroup)
 {
 	mask.fill(0);
 	if (!tt.kindOfRows().empty())
 	{
 		for (const RawTokens &raw : tt.kindOfRows())
 		{
-			parse(raw, mask, error);
+			parse(raw, mask, error, stackGroup);
 		}
 		return;
 	}
@@ -251,7 +313,20 @@ void KindOfTokens::parseTemplate(const ThingTemplate &tt, std::array<std::uint32
 	{
 		if (const RawTokens *raw = std::get_if<RawTokens>(k))
 		{
-			parse(*raw, mask, error);
+			parse(*raw, mask, error, stackGroup);
 		}
 	}
+}
+
+int KindOfTokens::stackableGroup(const ThingTemplate &tt)
+{
+	if (!ModEngineFeatures::has(ModEngineFeature::EnnorathStackableKindOf))
+	{
+		return 0;
+	}
+	std::array<std::uint32_t, 7> mask{};
+	std::string error;
+	int group = 0; // the constructor's +0x550 (a copied template's rows come first in kindOfRows)
+	parseTemplate(tt, mask, error, &group);
+	return group;
 }

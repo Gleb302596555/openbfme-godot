@@ -5,6 +5,9 @@
 #include "Common/ModEngineFeatures.h"
 #include "GameLogic/AttributeModifiers.h"
 
+#include <iterator>
+#include <vector>
+
 #include "Common/AsciiString.h"
 #include "Common/GameCommon.h"
 #include "Common/INIException.h"
@@ -33,6 +36,13 @@ const char *const kProductionSplitTypeNames[] = { "ATTRIBUTE_NONE", "ARMOR", "DA
 	"COMMAND_POINT_BONUS", "CRUSHABLE_LEVEL", "CRUSHED_DECELERATE", "INVULNERABLE", "PRODUCTION_MONEY", "PRODUCTION_UNIT", "PRODUCTION_UPGRADE",
 	"PRODUCTION_CONSTRUCTION", nullptr };
 
+// Ennorath 1.9.8.10's table (ennorath.resource-production: PYSAGE 1.9.8.10 .prodsp 0xF40008, at RW 0x804CB3 / 0x804CBA): the 28 names, then
+// RESOURCE_PRODUCTION (28, .prodsp 0xF40084) and UNITS_PRODUCTION (29, .prodsp 0xF40098)
+const char *const kEnnorathProductionTypeNames[] = { "ATTRIBUTE_NONE", "ARMOR", "DAMAGE_ADD", "DAMAGE_MULT", "RESIST_FEAR", "RESIST_TERROR", "EXPERIENCE",
+	"RANGE", "SPEED", "CRUSH_DECELERATE", "RESIST_KNOCKBACK", "SPELL_DAMAGE", "RECHARGE_TIME", "PRODUCTION", "HEALTH", "HEALTH_MULT", "VISION",
+	"BOUNTY_PERCENTAGE", "MINIMUM_CRUSH_VELOCITY", "AUTO_HEAL", "SHROUD_CLEARING", "RATE_OF_FIRE", "DAMAGE_STRUCTURE_BOUNTY_ADD", "CRUSHER_LEVEL",
+	"COMMAND_POINT_BONUS", "CRUSHABLE_LEVEL", "CRUSHED_DECELERATE", "INVULNERABLE", "RESOURCE_PRODUCTION", "UNITS_PRODUCTION", nullptr };
+
 namespace
 {
 // RW 0x806264
@@ -41,7 +51,9 @@ void parseModifier(INI *ini, void *instance, void *, const void *)
 	ModifierListTemplate *list = static_cast<ModifierListTemplate *>(instance);
 	const char *typeName = ini->getNextToken();
 	int type = 0;
-	const char *const *typeNames = ModEngineFeatures::has(ModEngineFeature::EdainUnchainedProductionSplit) ? kProductionSplitTypeNames : TheAttributeModifierTypeNames;
+	const char *const *typeNames = ModEngineFeatures::has(ModEngineFeature::EdainUnchainedProductionSplit) ? kProductionSplitTypeNames
+		: ModEngineFeatures::has(ModEngineFeature::EnnorathResourceProduction)                         ? kEnnorathProductionTypeNames
+																										: TheAttributeModifierTypeNames;
 	for (int i = 0; typeNames[i]; ++i) // RW 0x804CAD: strcmp; ATTRIBUTE_NONE answers 0 like "not found"
 	{
 		if (std::strcmp(typeNames[i], typeName) == 0)
@@ -171,6 +183,33 @@ const FieldParse kModifierListFieldParse[] = {
 	{ "IgnoreIfAnticategoryActive", INI::parseBool, nullptr, ML_OFF(m_ignoreIfAnticategoryActive) },
 	{ nullptr, nullptr, nullptr, 0 },
 };
+
+// .wikisor 0x1270FA2: MaxStacks, INI::parseInt (RW 0x42EC5E); a value not above 0 is 1
+void parseMaxStacks(INI *ini, void *instance, void *, const void *)
+{
+	int n = 0;
+	INI::parseInt(ini, instance, &n, nullptr);
+	static_cast<ModifierListTemplate *>(instance)->m_maxStacks = n <= 0 ? 1 : n;
+}
+
+// Ennorath 1.9.8.10's ModifierList table (ennorath.stackable-modifiers: PYSAGE 1.9.8.10 .wikisor 0x1272920, pushed at RW 0x806332 in place of
+// RW 0xC4EAF0): the 15 rows, then IsStackable and MaxStacks
+const std::vector<FieldParse> &ennorathModifierListFieldParse()
+{
+	static const std::vector<FieldParse> rows = [] {
+		std::vector<FieldParse> r(std::begin(kModifierListFieldParse), std::end(kModifierListFieldParse) - 1);
+		r.push_back({ "IsStackable", INI::parseBool, nullptr, ML_OFF(m_isStackable) });
+		r.push_back({ "MaxStacks", parseMaxStacks, nullptr, 0 });
+		r.push_back({ nullptr, nullptr, nullptr, 0 });
+		return r;
+	}();
+	return rows;
+}
+
+const FieldParse *modifierListFieldParse()
+{
+	return ModEngineFeatures::has(ModEngineFeature::EnnorathStackableModifiers) ? ennorathModifierListFieldParse().data() : kModifierListFieldParse;
+}
 #undef ML_OFF
 } // namespace
 
@@ -244,7 +283,7 @@ const std::string &ModifierListTemplate::getEndFX(int categoryCount) const
 
 const FieldParse *ModifierListTemplate::getFieldParse()
 {
-	return kModifierListFieldParse;
+	return modifierListFieldParse();
 }
 
 AttributeModifierStore::AttributeModifierStore() = default;
@@ -269,7 +308,7 @@ void AttributeModifierStore::parseModifierList(INI *ini)
 	{
 		auto list = std::make_unique<ModifierListTemplate>();
 		list->m_name = name;
-		ini->initFromINI(list.get(), kModifierListFieldParse);
+		ini->initFromINI(list.get(), modifierListFieldParse());
 		m_index.emplace(name, (int)m_lists.size());
 		m_lists.push_back(std::move(list));
 		return;
@@ -280,12 +319,12 @@ void AttributeModifierStore::parseModifierList(INI *ini)
 		ModifierListTemplate *list = m_lists[(size_t)index].get();
 		*list = ModifierListTemplate();
 		list->m_name = name;
-		ini->initFromINI(list, kModifierListFieldParse);
+		ini->initFromINI(list, modifierListFieldParse());
 		return;
 	}
 	ModifierListTemplate scratch; // RW 0x614A63: parsed into a stack template and discarded
 	scratch.m_name = name;
-	ini->initFromINI(&scratch, kModifierListFieldParse);
+	ini->initFromINI(&scratch, modifierListFieldParse());
 }
 
 int AttributeModifierStore::findIndex(const std::string &name) const

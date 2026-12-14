@@ -68,6 +68,14 @@ enum class ModEngineFeature
 	EnnorathCantEarnPowerPoints,       // KindOf CANT_EARN_POWERPOINTS (bit 222, .wmfeat 0xF3A5C0, 0xF3A34C..0xF3A41F)
 	EnnorathToggleMountedZeroSpeed,    // ToggleMountedSpecialAbilityUpdate fires when LocomotorSet Speed == 0 (.wmfeat 0xF3A940)
 	EnnorathGarrisonHeroSurvive,       // alive non-horde HERO passengers survive STRUCTURE GarrisonContain death (.wmfeat 0xF3A95F / 0xF3A9B2)
+	// Ennorath 1.9.8.8 .. 1.9.8.10 (game.dat md5 e431182c...; docs/ennorath/ENNORATH_1.9.8.10_PLAN.md). Stage 0: the INI the mod ships is read
+	// (the loader accepts it and keeps the values); what the values do is not ported yet (S-5304 / the profile's note lists it)
+	EnnorathDecommissionValue,         // Object DecommissionValue: INI::parseInt into ThingTemplate + 0x654 (PYSAGE 1.9.8.10 .wikisor table 0x1271650, used at RW 0x73BDF5)
+	EnnorathRealExperience,            // ExperienceLevel RequiredExperience / ExperienceAward read as reals (.wikisor 0x1270AD7; table 0x14ADC48 at RW 0x68A9FA)
+	EnnorathExperienceLevelAwards,     // ExperienceLevel SkillPointsAward / BountyAwardMul / DecommissionAwardMul (.wikisor 0x1270CD8 / 0x1270D11 / 0x14449C6)
+	EnnorathStackableKindOf,           // KindOf STACKABLE_1 .. STACKABLE_10: a stack group number at ThingTemplate + 0x550, no KindOf bit (.wikisor 0x1270B96)
+	EnnorathResourceProduction,        // the RESOURCE_PRODUCTION (28) / UNITS_PRODUCTION (29) attribute modifiers (.prodsp 0xF40008)
+	EnnorathStackableModifiers,        // ModifierList IsStackable / MaxStacks (.wikisor 0x1270F67 / 0x1270FA2; table 0x1272920 at RW 0x806332)
 	Count
 };
 
