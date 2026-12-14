@@ -1187,5 +1187,6 @@ TEST_CASE("stops: the raw object-table rows are exactly the ones without a typed
 	CHECK(!rawSet.count("BuildCost"));
 	CHECK(!rawSet.count("Behavior"));
 	CHECK(!rawSet.count("AddModule"));
-	CHECK(w.things.fieldSlotCount() == 191 + 56);
+	// + 1: Ennorath 1.9.8.10's DecommissionValue slot (ThingFactory builds it always; only the profile's object table parses it, ennorath.decommission-value)
+	CHECK(w.things.fieldSlotCount() == 191 + 56 + 1);
 }
