@@ -990,7 +990,11 @@ TEST_CASE("skirmish ai vs ai: Evendim, 30 game-minutes: every pairing ends - Mor
 	// seed 1234 with the Men's defeat at 5490 (was Mordor's at 7838). Engine pins.
 	// pin: Port 216 (PR #618): ObjectGeometry's contact point is the one stored at parse (RW 0xAD25B0 writes GeometryInfo +0x50, called only from RW 0xAD2BA7 / 0xAD3DEF;
 	// RW 0xAD3172 copies it); measured on the merged station-0 tree with #635 (PC, MSVC). With ObjectGeometry.cpp/.h switched off perf1 11/11 and Evendim pass on the previous pins: seed 1234 now ends with the Men's defeat at 4421 (was 5490); seeds 2 and 7 unchanged. Engine pins.
-	for (const Game &g : { Game{ "FactionMordor", "FactionMen", 2u, 1, 4502 }, Game{ "FactionMen", "FactionMordor", 7u, 1, 5035 }, Game{ "FactionMordor", "FactionMen", 1234u, 1, 4421 } })
+	// pin: the fork's merge of upstream b76332c40 (2026-12-13; FiringTracker, AIChargeTargetState, SpawnUnit / AimWeapon / EvacuateDamage and the other upstream
+	// modules change the fights; measured on the merged tree on Linux GCC and Windows MSVC, the same result alone and in the whole file): seed 2 now ends with
+	// Mordor's defeat at 6927 (was the Men's at 4502), seed 7 with the Men's defeat at 4501 (was 5035), seed 1234 is open at 9000 (was the Men's defeat at 4421).
+	// The cause is not narrowed below the merge (upstream's own pins for this test also move with these ports). Engine pins.
+	for (const Game &g : { Game{ "FactionMordor", "FactionMen", 2u, 0, 6927 }, Game{ "FactionMen", "FactionMordor", 7u, 1, 4501 }, Game{ "FactionMordor", "FactionMen", 1234u, -1, -1 } })
 	{
 		INFO(g.a << " vs " << g.b << " seed " << g.seed);
 		VersusRun run;
@@ -1049,11 +1053,14 @@ TEST_CASE("skirmish ai vs ai: Evendim, 30 game-minutes: every pairing ends - Mor
 			// pin: the PC batch of 2026-11-19 (PORT-459 #653, see above): a new table from the first window on; the game stays open at 9000
 			// pin: the batches 2026-11-22b..e (see the game table above): the table moves from the 3000 window on; the game ends at 3941
 			// pin: Locals 187-191 (see the game table above): the table moves from the 2000 window on; the game ends at 4502
+			// pin: the fork's merge of upstream b76332c40 (2026-12-13, see the game table above): a new table from the first window on; the game ends at 6927
 			CHECK(run.progress ==
-				"frame 1000: [0 attacks 0 built 71u/8s destroyed 23u/1s] [1 attacks 0 built 75u/7s destroyed 11u/1s]\n"
-				"frame 2000: [0 attacks 3 built 225u/10s destroyed 152u/3s] [1 attacks 3 built 212u/11s destroyed 123u/2s]\n"
-				"frame 3000: [0 attacks 4 built 367u/13s destroyed 339u/7s] [1 attacks 5 built 394u/13s destroyed 252u/2s]\n"
-				"frame 4000: [0 attacks 5 built 519u/18s destroyed 457u/12s] [1 attacks 7 built 501u/17s destroyed 357u/4s]\n");
+				"frame 1000: [0 attacks 1 built 86u/8s destroyed 23u/1s] [1 attacks 1 built 76u/7s destroyed 22u/1s]\n"
+				"frame 2000: [0 attacks 2 built 239u/10s destroyed 85u/2s] [1 attacks 3 built 168u/10s destroyed 195u/4s]\n"
+				"frame 3000: [0 attacks 3 built 383u/13s destroyed 184u/3s] [1 attacks 5 built 302u/13s destroyed 320u/6s]\n"
+				"frame 4000: [0 attacks 6 built 568u/15s destroyed 259u/3s] [1 attacks 5 built 367u/17s destroyed 502u/9s]\n"
+				"frame 5000: [0 attacks 7 built 709u/19s destroyed 459u/4s] [1 attacks 8 built 576u/19s destroyed 669u/10s]\n"
+				"frame 6000: [0 attacks 10 built 856u/21s destroyed 555u/5s] [1 attacks 8 built 705u/23s destroyed 818u/18s]\n");
 		}
 	}
 }
